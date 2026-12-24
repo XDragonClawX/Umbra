@@ -1,0 +1,56 @@
+<div id="artbar">
+<button id="dream" aria-pressed="false" title="Dream-Modus (D)"><svg viewBox="0 0 24 24"><path d="M12 1Q12 12 23 12Q12 12 12 23Q12 12 1 12Q12 12 12 1Z"/></svg>Dream</button>
+<button id="journey" title="Journey · 15 Minuten (J)">Journey</button><button id="worldButton">Szenen</button><button id="openArt" aria-expanded="false" title="Stile (S)"><span id="current"></span> ▾</button>
+<button id="instruments" title="Labor und Aufnahme (L)">Studio</button></div>
+<div id="studio" hidden>
+<div id="tabs"><button>Stile</button><button>Reise</button><button>Labor</button><button>Export</button><button>Szenen</button><button id="dismiss" aria-label="Schließen">×</button></div>
+<div class="pane">
+<div class="line"><b>Bildstil</b><span>1 – 9</span></div><div id="previews"></div>
+<div class="line"><label for="blend">Zweiter Stil</label><select id="blend"></select></div>
+<div id="blendControls"></div>
+<div class="line"><label for="intensity">Stilstärke</label><output id="percent">100 %</output></div><input id="intensity" type="range" value="100" aria-label="Stilstärke">
+<div class="line"><b>Farbwelt</b><span id="paletteName"></span></div><div id="palettes"></div>
+<div class="actions"><button id="randomize">Zufall</button><button id="favorite">☆ Favorit speichern</button></div>
+<div id="favorites"></div>
+</div>
+<div class="pane" hidden>
+<div class="line"><label for="route">Kamerafahrt</label><select id="route"></select></div>
+<p id="routeInfo"></p>
+<div class="actions"><button id="restart">Neu starten</button><button id="zen">Zen-Modus</button></div>
+<div class="line"><b>Automatik</b></div>
+<div class="actions"><button id="dream2">✧ Dream</button><button id="gallery">Galerie</button></div>
+<p>Dream verbindet endlose Kamerabewegungen mit langsamen Stil- und Farbwechseln. Die Galerie wechselt die Stile im gewählten Takt.</p>
+<div id="pace"></div>
+<div class="line"><label for="idle">Bedienung ausblenden</label><input id="idle" type="checkbox" checked></div>
+<div class="line"><label for="showFPS">Bildrate anzeigen</label><input id="showFPS" type="checkbox"></div>
+<div class="line"><label for="optimize">Auflösung automatisch anpassen</label><input id="optimize" type="checkbox"></div>
+<p>D · Dream &nbsp; G · Galerie &nbsp; H · Oberfläche &nbsp; K · Filmflug</p>
+</div>
+<div class="pane" hidden>
+<div class="line"><b>Gravitation & Plasma</b><button id="resetLab">Zurücksetzen</button></div>
+<p>Relative Modellwerte für die künstlerische Simulation. Die Masse skaliert den sichtbaren Gravitationsradius.</p>
+<div id="lab"></div>
+<div class="line"><b>Licht & Objektiv</b></div><div id="lensSettings"></div>
+<div class="actions"><button id="saveLab">Konfiguration speichern</button><button id="loadLab">Laden</button></div>
+</div>
+<div class="pane" hidden>
+<div class="line"><b>Foto</b><button id="step">+ 1 Bild · 1/30 s</button></div>
+<div class="line"><label for="format">Auflösung</label><select id="format"><option value="0">Aktuelle Ansicht</option><option value="1920">Full HD</option><option value="3840">4K UHD</option><option value="7680">8K UHD</option></select></div>
+<div class="line"><label for="portrait">Hochformat 9 ∶ 16</label><input id="portrait" type="checkbox"></div>
+<div class="actions"><button id="photo">PNG speichern</button></div>
+<p>Das Bild wird ohne Bedienung gerendert. 4K und 8K benötigen mehr Grafikspeicher und können einige Zeit dauern.</p>
+<div class="line"><b>Video</b></div>
+<p>Aufnahme in Echtzeit mit der aktuellen Ansichtsgröße, ohne Bedienung. Aktiviere den Ton vor dem Start, um ihn mit aufzunehmen.</p>
+<div class="actions"><button id="movie">Aufnahme starten</button></div>
+<div id="grade"></div>
+</div>
+<div class="pane" hidden>
+<div class="line"><b>Schauplatz</b><span id="worldNow"></span></div>
+<div id="worldCards"></div>
+<div class="actions"><button id="startJourney">Journey starten · 15:00</button></div>
+<p>Journey verbindet die fünf Schauplätze in einer 15-minütigen Schleife. Mit Dream wechseln Welten, Stile und Farben automatisch.</p>
+<p>W · Szenen &nbsp; J · Journey &nbsp; D · Dream</p>
+</div>
+
+</div>
+<output id="message" hidden role="status"></output><button id="recording" hidden>● Stopp</button><output id="fps" hidden></output>
