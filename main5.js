@@ -10,17 +10,27 @@ function tex(data,w,h,format,type,repeat=false){
  t.needsUpdate=true;return t
 }
 // Schwarzschild orbit equation, u = Rs/r. RK4 in polar angle, clustered around bcrit.
-const W=4096,H=512,bc=Math.sqrt(6.75),table=new Float32Array(W*H*2);
+// Only the primary image is queried, so the final interpolation pair at π
+// is the last required row. Keep the original angular sampling interval.
+const W=4096, step=12/511, H=Math.floor(Math.PI/step)+2;
+const bc=Math.sqrt(6.75),table=new Float32Array(W*H);
+const acceleration=u=>1.5*u*u-u;
 for(let x=0;x<W;x++){
- let q=x/(W-1)*2-1,b=bc+q*Math.abs(q)*(q<0?bc:48),u=0,v=1/Math.max(.00001,b),a=0,h=12/(H-1),f=z=>1.5*z*z-z,done=false;
+ const q=x/(W-1)*2-1,b=bc+q*Math.abs(q)*(q<0?bc:48);
+ let u=0,v=1/Math.max(.00001,b);
  for(let j=0;j<H;j++){
-  table[2*(x+W*j)]=u;
-  if(done)continue;
-  let k=f(u),m=v+h*k/2,n=f(u+h*v/2),p=v+h*n/2,l=f(u+h*m/2),r=v+h*l,old=u;
-  u+=h*(v+2*m+2*p+r)/6; v+=h*(k+2*n+2*l+f(old+h*p))/6;
-  if(u<0||u>1){a=h*(j+((u<0?0:1)-old)/(u-old));done=true;u=u<0?0:1;if(u)a=-a}
+  table[x+W*j]=u;
+  const k=acceleration(u),m=v+step*k/2,n=acceleration(u+step*v/2);
+  const p=v+step*n/2,l=acceleration(u+step*m/2),r=v+step*l;
+  const last=acceleration(u+step*p);
+  u+=step*(v+2*m+2*p+r)/6;
+  v+=step*(k+2*n+2*l+last)/6;
+  if(u<0)break;
+  if(u>1){
+   for(let a=j+1;a<H;a++)table[x+W*a]=1;
+   break;
+  }
  }
- for(let j=0;j<H;j++)table[2*(x+W*j)+1]=a;
 }
 let seed=713,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 let noise=tex(Uint8Array.from({length:512**2},()=>rand()*256),512,512,T.RedFormat,T.UnsignedByteType,true);
@@ -36,10 +46,7 @@ let volSeed=1173;
 const plasmaTex=new T.Data3DTexture(Uint8Array.from({length:96**3},()=>{volSeed=(Math.imul(volSeed,1664525)+1013904223)>>>0;return volSeed>>>24}),96,96,96);
 plasmaTex.format=T.RedFormat;plasmaTex.minFilter=plasmaTex.magFilter=T.LinearFilter;
 plasmaTex.wrapS=plasmaTex.wrapT=plasmaTex.wrapR=T.RepeatWrapping;plasmaTex.needsUpdate=true;
-let U={},uniforms={invDistance:0,immersion:0,turbulence:plasmaTex,disturbers:Array.from({length:5},()=>new T.Vector4()),tier:1,jets:0,focus:0,shutter:1,dt:0,previous:null,exposure:null,paths:tex(table,W,H,T.RGFormat,T.FloatType),sky,noise,time:0,tilt:.16,yaw:0,zoom:1,bank:.128,pan:0,lift:0,res:new T.Vector2(),mode:0,src:null};
-if(!gl.extensions.has('OES_texture_float_linear')){
- uniforms.paths=tex(Uint16Array.from(table,T.DataUtils.toHalfFloat),W,H,T.RGFormat,T.HalfFloatType)
-}
+let U={},uniforms={invDistance:0,immersion:0,turbulence:plasmaTex,disturbers:Array.from({length:5},()=>new T.Vector4()),tier:1,jets:0,focus:0,shutter:1,dt:0,previous:null,exposure:null,sky,noise,time:0,tilt:.16,yaw:0,zoom:1,bank:.128,pan:0,lift:0,res:new T.Vector2(),mode:0,src:null};
 let levels=Array.from({length:7},(_,i)=>new T.WebGLRenderTarget(1,1,{depthBuffer:i===0,type:gl.extensions.has("EXT_color_buffer_float")?T.HalfFloatType:T.UnsignedByteType}));
 levels.forEach((v,i)=>uniforms['b'+i]=v.texture);
 for(let k in uniforms) U[k]={value:uniforms[k]};
@@ -237,10 +244,16 @@ const fragments=Array.from({length:count},(_,i)=>{
 const piece=new T.Object3D(),color=new T.Color();
 // Invert the ray table for the primary image of each fragment.
 function impact(r,phi){
- let row=phi*511/12,j=Math.floor(row),t=row-j,lo=0,hi=W-1;
- function at(k){let i=2*(k+W*j);return table[i]*(1-t)+table[i+2*W]*t}
- while(hi-lo>1){let mid=(lo+hi)>>1;if(at(mid)>1/r)lo=mid;else hi=mid}
- let q=(lo+(at(lo)-1/r)/Math.max(1e-9,at(lo)-at(hi)))*2/(W-1)-1;
+ const row=phi*511/12,j=Math.floor(row),t=row-j,inv=1-t,offset=j*W,goal=1/r;
+ let lo=0,hi=W-1;
+ while(hi-lo>1){
+  const mid=(lo+hi)>>1,i=offset+mid;
+  if(table[i]*inv+table[i+W]*t>goal)lo=mid;
+  else hi=mid;
+ }
+ const i=offset+lo,left=table[i]*inv+table[i+W]*t;
+ const right=table[i+1]*inv+table[i+1+W]*t;
+ const q=(lo+(left-goal)/Math.max(1e-9,left-right))*2/(W-1)-1;
  return bc+q*Math.abs(q)*(q<0?bc:48)
 }
 // Integrate angular velocity along a slowly decaying orbit, independently of display rate.
@@ -350,6 +363,7 @@ function wakeLayer(smoke){
 }
 const fumes=wakeLayer(true),cinders=wakeLayer(false);
 // Emit in the orbital frame. Over time, loosen the wake and entrain it in the rotating gas.
+function length2(x,y){return Math.sqrt(x*x+y*y)}
 function wake(f,child,age,r,a,up,sz,heat,fade,time,ct,st){
  const strength=smooth(sz,.009,.038)*smooth(heat,.12,.76);
  if(strength<.004)return;
@@ -360,31 +374,42 @@ function wake(f,child,age,r,a,up,sz,heat,fade,time,ct,st){
  for(let i=0;i<n*2;i++){
   const smoke=i<n;
   const phase=smoke?(i+.35)/n:((i-n)/n+time/(travel*.53)+key)%1;
+  const power=strength*fade*(1-phase)**1.55;
+  // Match wakeLayer.add's minimum energy before projecting a particle.
+  if(power*(smoke?.34:3.6)<.0005)continue;
   const lag=phase*travel*(smoke?1:.53);
   const scatter=smoke?key:Math.floor(time/(travel*.53)+key+(i-n)/n)+i*4.73+key;
   const turbulence=Math.sin(scatter*3.1+(time-lag)*2.1);
   const separation=lag*(smoke?.32:.5+.22*Math.sin(scatter));
   const entrain=smoke?smooth(phase,.12,.92):0;
   const released=r+inward*lag;
-  const gasRadius=Math.max(1.35,Math.pow(Math.max(0,released**1.5-1.55*lag),2/3));
+  const gasRadius=entrain===0?released:Math.max(1.35,Math.pow(Math.max(0,released**1.5-1.55*lag),2/3));
   const rr=T.MathUtils.lerp(r+inward*separation,gasRadius,entrain*.65)+lag*.09*turbulence;
-  const aa=a-omega*separation*(1+.12*lag)+.032*turbulence*lag+entrain*.24*(4.9*Math.log(released/gasRadius)-omega*lag);
+  const aa=a-omega*separation*(1+.12*lag)+.032*turbulence*lag+(entrain===0?0:entrain*.24*(4.9*Math.log(released/gasRadius)-omega*lag));
   const ang=aa-U.yaw.value;
   const height=rr*f.tilt*Math.sin(aa+f.node)+up+lag*(.09*Math.sin(scatter*7.+time-lag)+.035);
   const z=rr*Math.sin(ang),x=rr*Math.cos(ang),y=height*ct-z*st,d=z*ct+height*st;
-  const len=Math.hypot(x,y);
+  const len=length2(x,y);
   if(len<.01||rr<1.04)continue;
-  const k=impact(Math.hypot(rr,height),Math.atan2(len,d))/len;
-  const power=strength*fade*(1-phase)**1.55;
+  const k=impact(length2(rr,height),Math.atan2(len,d))/len;
   if(smoke)fumes.add(x*k,y*k,d,sz*4+.125+phase*.84,power*.34,phase,key);
   else cinders.add(x*k,y*k,d,.027+.026*(1+Math.sin(scatter*34.)),power*3.6*(.76+.24*Math.cos(time*9+scatter)),phase,key);
  }
 }
 
 
+// Three.js otherwise uploads every reserved slot, including unused children.
+function uploadActive(attr,count){
+ attr.clearUpdateRanges();
+ if(!count)return;
+ attr.addUpdateRange(0,count*attr.itemSize);
+ attr.needsUpdate=true;
+}
 function drawBelt(){
  let time=U.time.value,tilt=U.tilt.value,ct=Math.cos(tilt),st=Math.sin(tilt),num=0,hot=0;
- for(let f of (tier===0?fragments.slice(0,2000):fragments)){
+ const limit=tier===0?2000:fragments.length;
+ for(let index=0;index<limit;index++){
+  const f=fragments[index];
   let cycle=f.start+time/f.life,age=cycle%1,idx=Math.floor(age*256);
   let angle=f.a+Math.floor(cycle)*2.39996+T.MathUtils.lerp(f.arc[idx],f.arc[idx+1],age*256-idx);
   let radius=f.r-(f.r-1)*age**3;
@@ -409,10 +434,10 @@ function drawBelt(){
    let r=radius+radiusOffset,a=angle+drift,ang=a-U.yaw.value;
    if(r<1.035||sz<.001)continue;
    let height=r*f.tilt*Math.sin(a+f.node)+up,z=r*Math.sin(ang),x=r*Math.cos(ang),y=height*ct-z*st,depth=z*ct+height*st;
-   let len=Math.hypot(x,y),phi=Math.atan2(len,depth);
+   let len=length2(x,y);
    let fade=(1-.93*U.immersion.value)*smooth(height,-.45,.38)*.96*smooth(age,0,.035)*smooth(r,1.055,1.87)*(1.-smooth(age,.975,1.));
    if(fade<.01||len<.001)continue;
-   let b=impact(Math.hypot(r,height),phi);
+   let b=impact(length2(r,height),Math.atan2(len,depth));
    sz*=1.-.72*smooth(age,.925,1.);
    piece.position.set(x*b/len,y*b/len,depth);
    piece.rotation.set(f.seed+time*f.spin+spin,a*2.+spin,time*.24+f.seed);
@@ -423,12 +448,12 @@ function drawBelt(){
     const da=.004,rr=r-da*3*(f.r-1)*age*age/(f.life*omegaAt(r));
     const hh=rr*f.tilt*Math.sin(a+da+f.node)+up;
     const xx=rr*Math.cos(ang+da),zz=rr*Math.sin(ang+da),yy=hh*ct-zz*st;
-    const ll=Math.hypot(xx,yy),dd=zz*ct+hh*st;
+    const ll=length2(xx,yy),dd=zz*ct+hh*st;
     if(ll>.001){
-     const k=impact(Math.hypot(rr,hh),Math.atan2(ll,dd))/ll;
+     const k=impact(length2(rr,hh),Math.atan2(ll,dd))/ll;
      const dx=xx*k-piece.position.x,dy=yy*k-piece.position.y;
      const strain=smooth(8-r,0,6.8);
-     stretchAlong(piece,dx,dy,1+3.8*strain*strain*smooth(Math.hypot(dx,dy),0,.003));
+     stretchAlong(piece,dx,dy,1+3.8*strain*strain*smooth(length2(dx,dy),0,.003));
     }
    }
    belt.setMatrixAt(num,piece.matrix);
@@ -441,9 +466,12 @@ function drawBelt(){
    }
   }
  }
- belt.count=num;belt.instanceMatrix.needsUpdate=belt.instanceColor.needsUpdate=true;
+ belt.count=num;
+ uploadActive(belt.instanceMatrix,num);
+ uploadActive(belt.instanceColor,num);
  glowGeometry.setDrawRange(0,hot);
- glowGeometry.attributes.position.needsUpdate=glowGeometry.attributes.energy.needsUpdate=true;
+ uploadActive(glowGeometry.attributes.position,hot);
+ uploadActive(glowGeometry.attributes.energy,hot);
  gl.autoClear=false;fumes.render();cinders.render();gl.render(belt,cam);gl.render(glow,cam);gl.autoClear=true;
 }
 
@@ -750,13 +778,16 @@ function frame(now){
  const amountDive=route===0?windowed(beat,41,48,52.4,59.7):dive*.75;
  U.invDistance.value=T.MathUtils.lerp(U.invDistance.value,dive/7.25,1-Math.exp(-dt*4));
  U.immersion.value=T.MathUtils.lerp(U.immersion.value,amountDive,1-Math.exp(-dt*4));
+ if(amountDive===0&&U.immersion.value<1e-5)U.immersion.value=0;
+ if(dive===0&&U.invDistance.value<1e-6)U.invDistance.value=0;
  if(!playing&&Math.abs(U.immersion.value-amountDive)>.001)dirty=true;
  render5(dt,beat);
  if(photoJob)exportFrame(beat);
 }
 function render5(dt,beat){
  const originalZoom=U.zoom.value;U.zoom.value*=settings.mass;
- stir(U.time.value);draw(lens,levels[0]);if(U.mode.value<3){drawBelt();if(flight&&route===0){transit(beat);nearField(beat)}}
+ if(tier>0)stir(U.time.value);
+ draw(lens,levels[0]);if(U.mode.value<3){drawBelt();if(flight&&route===0){transit(beat);nearField(beat)}}
  for(let i=1;i<7;i++){U.src.value=levels[i-1].texture;draw(blur,levels[i])}
  draw(streakPass,glare);U.dt.value=resetExposure?10:dt;resetExposure=false;
  U.previous.value=meters[meterIndex].texture;meterIndex=1-meterIndex;draw(meter,meters[meterIndex]);

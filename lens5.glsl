@@ -1,6 +1,6 @@
 uniform float matter,temperature,doppler,erupt,rays,fieldStrength;
 varying vec2 st;
-uniform sampler2D paths,sky,noise;
+uniform sampler2D sky,noise;
 uniform vec2 res;
 uniform float time,tilt,yaw,zoom,bank,pan,lift;
 uniform int mode;
@@ -194,7 +194,7 @@ void main(){
   if(mid>.056&&mid<.72&&mode!=1){
    float ds=stepM/(mid*mid);
    int sub=1;
-   if(immersion>.0&&mid<.33){
+   if(immersion>.00001&&mid<.33){
     sub=tier==0?2:(tier==1?4:6);
    }
    for(int part=0;part<10;part++){
