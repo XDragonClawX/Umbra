@@ -63,15 +63,99 @@ const worldWeights=new Float32Array([0,0,0,0,1]);
 U.universe={value:skyFrame.texture};
 U.worlds={value:worldWeights};
 U.journeyLift={value:0};
+// The landscape renders above display white. Its highlights bloom separately from the sky,
+// which already carries its own bloom.
+const post=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
+const gleam=[4,8,16,32,64].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type}));
+const spill=[8,16,32,64].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type}));
+gleam.forEach((v,i)=>U['g'+i]={value:v.texture});
+spill.forEach((v,i)=>U['s'+i]={value:v.texture});
+U.whole={value:0};
+const toLinear='vec3 toLinear(vec3 c){return pow(max(c,vec3(0.)),vec3(1./.47));}\n';
+const highlights=mat(toLinear+`varying vec2 st;uniform sampler2D src,universe;
+void main(){
+ vec2 p=1./vec2(textureSize(src,0));vec3 sum=vec3(0.);float ground=0.;
+ for(int i=0;i<4;i++){
+  vec2 at=st+p*vec2(i%2==0?-1.:1.,i<2?-1.:1.);
+  vec4 v=texture2D(src,at);
+  vec3 added=max(vec3(0.),toLinear(v.rgb)-(1.-v.a)*toLinear(texture2D(universe,at).rgb));
+  float peak=max(added.r,max(added.g,added.b));
+  sum+=added*smoothstep(.3,1.3,peak)/(1.+.2*peak);
+  ground+=v.a;
+ }
+ gl_FragColor=vec4(sum,ground)*.25;
+}`);
+// Only sky that is actually visible may spill over the silhouettes in front of it.
+const skylineGlow=mat(`varying vec2 st;uniform sampler2D b3,g0,exposure;uniform float exp5;
+void main(){
+ vec2 p=1./vec2(textureSize(g0,0));
+ float ground=.25*(texture2D(g0,st-p).a+texture2D(g0,st+p).a+texture2D(g0,st+p*vec2(1.,-1.)).a+texture2D(g0,st+p*vec2(-1.,1.)).a);
+ gl_FragColor=vec4(texture2D(b3,st).rgb*(1.-ground)*exp5*texture2D(exposure,vec2(.5)).r,1.);
+}`);
+const develop=mat(toLinear+`varying vec2 st;uniform sampler2D src,g0,g1,g2,g3,g4,s0,s1,s2,s3;
+uniform float bloom5,whole,styles[9],amount,colorMix,time;uniform vec3 midTone,highTone;
+void main(){
+ vec4 v=texture2D(src,st);
+ vec3 c=toLinear(v.rgb);
+ vec3 glow=.045*texture2D(g0,st).rgb+.055*texture2D(g1,st).rgb+.065*texture2D(g2,st).rgb+.065*texture2D(g3,st).rgb+.05*texture2D(g4,st).rgb;
+ vec3 spill=1.-exp(-.13*texture2D(s0,st).rgb-.17*texture2D(s1,st).rgb-.15*texture2D(s2,st).rgb-.08*texture2D(s3,st).rgb);
+ if(whole<.5){
+  spill*=mix(1.,styles[0],amount);
+  spill=mix(spill,dot(spill,vec3(.27,.59,.14))*2.*toLinear(mix(midTone,highTone,.5)),colorMix);
+ }
+ c+=bloom5*(glow+v.a*spill);
+ // Overexposed light keeps part of its hue instead of clipping each channel.
+ float peak=max(1.,max(c.r,max(c.g,c.b)));
+ c=mix(min(c,vec3(1.)),mix(c/peak,vec3(1.),(1.-1./peak)*.6),.4);
+ float dither=fract(52.982*fract(dot(gl_FragCoord.xy+5.588*floor(time*24.),vec2(.06711,.005837))))-.5;
+ gl_FragColor=vec4(pow(c,vec3(.47))+dither/255.,v.a);
+}`);
+// FXAA, limited to solid ground so stars, water and ring dust stay sharp.
+const smoothing=mat(`varying vec2 st;uniform sampler2D src;uniform float whole;
+float luma(vec4 c){return dot(c.rgb,vec3(.299,.587,.114));}
+// A style pass still needs the coverage. The canvas has to be opaque.
+void show(vec4 c){gl_FragColor=vec4(c.rgb,whole>.5?c.a:1.);}
+void main(){
+ vec2 p=1./vec2(textureSize(src,0));
+ vec4 mid=texture2D(src,st),nw=texture2D(src,st-p),ne=texture2D(src,st+p*vec2(1.,-1.)),sw=texture2D(src,st+p*vec2(-1.,1.)),se=texture2D(src,st+p);
+ show(mid);
+ float ground=smoothstep(.93,1.,max(mid.a,max(max(nw.a,ne.a),max(sw.a,se.a))));
+ float a=luma(nw),b=luma(ne),c=luma(sw),d=luma(se),m=luma(mid);
+ float low=min(m,min(min(a,b),min(c,d))),high=max(m,max(max(a,b),max(c,d)));
+ if(ground<=0.||high-low<max(.03,high*.11))return;
+ vec2 dir=vec2(c+d-a-b,a+c-b-d);
+ dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+max((a+b+c+d)*.03125,.0078)),-8.,8.)*p;
+ vec4 near=.5*(texture2D(src,st-dir/6.)+texture2D(src,st+dir/6.));
+ vec4 far=.5*near+.25*(texture2D(src,st-dir*.5)+texture2D(src,st+dir*.5));
+ float l=luma(far);
+ show(mix(mid,l<low||l>high?near:far,ground));
+}`);
 function finish(){
- const scene=worldWeights[0]<.99999;
+ const plain=U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value);
+ const scene=worldWeights[0]<.99999,whole=scene&&!plain&&$('#whole').checked;
+ U.whole.value=whole?1:0;
+ if(scene){const {x,y}=U.res.value;skyFrame.setSize(x,y);post.setSize(x,y);
+  for(const [chain,shift] of [[gleam,2],[spill,3]])chain.forEach((t,i)=>t.setSize(Math.max(1,x>>i+shift),Math.max(1,y>>i+shift)))}
  const target=scene?skyFrame:null;
- if(scene)skyFrame.setSize(U.res.value.x,U.res.value.y);
- if(U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value))draw(final,target);
+ if(plain||whole)draw(final,target);
  else {draw(final,plate);draw(artistic,target)}
- if(scene)draw(landscape,null);
+ if(!scene)return;
+ draw(landscape,post);
+ U.src.value=post.texture;draw(highlights,gleam[0]);
+ draw(skylineGlow,spill[0]);
+ for(const chain of [gleam,spill])for(let i=1;i<chain.length;i++){U.src.value=chain[i-1].texture;draw(blur,chain[i])}
+ // The sky is composited by now, so its buffer holds the developed image.
+ U.src.value=post.texture;draw(develop,skyFrame);
+ U.src.value=skyFrame.texture;draw(smoothing,whole?plate:null);
+ if(whole){U.src.value=plate.texture;draw(blur,gleam[0]);draw(artistic,null)}
 }
-const lens=mat(frag), blur=mat(`varying vec2 st;uniform sampler2D src;
+// Fog is soft and costs most of the lens, so it renders at half resolution where float targets
+// exist. The disc, stars and photon rings stay sharp.
+const layered=levels[0].texture.type===T.HalfFloatType;
+const fogLayers=new T.WebGLRenderTarget(1,1,{count:4,depthBuffer:false,type:levels[0].texture.type});
+fogLayers.textures.forEach((v,i)=>U['fog'+i]={value:v});
+const fogPass=mat('#define FOG_ONLY\n'+frag);fogPass.glslVersion=T.GLSL3;
+const lens=mat((layered?'#define FOG_LAYERS\n':'')+frag), blur=mat(`varying vec2 st;uniform sampler2D src;
 void main(){vec2 p=1./vec2(textureSize(src,0));vec3 c=vec3(0.);
 for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(src,st+vec2(x,y)*p*1.35).rgb*float((2-abs(x))*(2-abs(y)))/16.;
 gl_FragColor=vec4(c,1.);}`);
@@ -670,7 +754,9 @@ let pixelScale=1;function size(){
  const d=Math.min([1,1.5,2.25][tier],devicePixelRatio*[.78,1,1.36][tier],Math.sqrt([1150000,2450000,5900000][tier]/(width*height)));
  const w=Math.max(2,2*Math.round(width*d*pixelScale/2)),h=Math.max(2,2*Math.round(height*d*pixelScale/2));resizeBuffers(w,h)}
 function resizeBuffers(w,h){
- gl.setSize(w,h,false);plate.setSize(w,h);glare.setSize(Math.max(1,w>>3),Math.max(1,h>>3));U.res.value.set(w,h);levels.forEach((t,i)=>t.setSize(Math.max(1,w>>i),Math.max(1,h>>i)));dirty=true
+ gl.setSize(w,h,false);plate.setSize(w,h);glare.setSize(Math.max(1,w>>3),Math.max(1,h>>3));
+ if(layered){const k=Math.min(.5,Math.sqrt(2100000/(w*h)));fogLayers.setSize(Math.ceil(w*k),Math.ceil(h*k))}
+ U.res.value.set(w,h);levels.forEach((t,i)=>t.setSize(Math.max(1,w>>i),Math.max(1,h>>i)));dirty=true
 }
 function draw(m,t){quad.material=m;gl.setRenderTarget(t);gl.render(quad,cam)}
 let dirty=true,playing=true,speed=1,e=.16,y=0,z=1,last=0,drag=null;
@@ -872,6 +958,7 @@ names.forEach((label,i)=>{
  button('#palettes',i,title,()=>palette(i)).style.background='linear-gradient(110deg,#'+colors.join(',#')+')';
 });
 choose(0);palette(0);phase=fadeColor=1;
+$('#whole').onchange=()=>dirty=true;
 $('#intensity').oninput=e=>{
  U.amount.value=e.target.value/100;$('#percent').textContent=e.target.value+' %';dirty=true;
 };
@@ -1030,7 +1117,7 @@ document.addEventListener('click',ev=>{
 },true);
 addEventListener('keydown',e=>{if(dream&&/^[1-9]$/.test(e.key))dreamOff()},true);
 $('#randomize').onclick=()=>{blending(-1);choose(Math.floor(Math.random()*9));palette(Math.floor(Math.random()*8))};
-const snapshot=()=>({aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
+const snapshot=()=>({aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,whole:$('#whole').checked,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
 function restore(v,full=false){
  if(!v)return;
  pickFx(v.phenomenon??1);$("#pairWorld").checked=v.pair??true;pickWorld(v.world||0,false);
@@ -1040,7 +1127,7 @@ function restore(v,full=false){
  if(U.jets.value!==v.jets)$('#jets').click();
  if(route!==v.route)launch(v.route)
  }else {controls.ratio(v.settings.ratio);for(const el of all("#fxLab input,#lab8 input")){let key=el.id.slice(7);controls[key](v.settings[key])}}
- blending(v.blend);choose(v.styleIndex);palette(v.paletteIndex);
+ $('#whole').checked=v.whole??true;blending(v.blend);choose(v.styleIndex);palette(v.paletteIndex);
  $('#intensity').value=v.strength*100;$('#intensity').oninput({target:$('#intensity')});
 }
 let favorites=load('favorites',[]);
@@ -1307,6 +1394,7 @@ function drawPhenomena(){
  const mix=U.skyMix.value;
  if(mix<.99999){
   if(tier>0)stir(U.time.value);
+  if(layered)draw(fogPass,fogLayers);
   draw(lens,levels[0]);
   if(U.mode.value<3){drawBelt();if(flight&&route===0&&worldWeights[0]>.9999&&fx[0]>.999){transit(clock);nearField(clock)}}
  }else{gl.setRenderTarget(levels[0]);gl.clear()}

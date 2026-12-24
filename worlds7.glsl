@@ -8,6 +8,10 @@ uniform vec2 res,beacon;
 uniform vec4 ascent;
 uniform float fx[6],groundLight,glowPower,branching,streamClock;
 uniform int tier;
+uniform float whole;
+// Share of the pixel covered by the landscape: 1 for solid ground, at most .9 for
+// water and ring dust, which keep their glints when edges are smoothed.
+float cover;
 float sq(float a){return a*a;}
 float sat(float v){return clamp(v,0.,1.);}
 mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
@@ -25,7 +29,9 @@ float clouds(vec3 p){
 }
 vec3 sky(vec2 uv){return texture2D(universe,clamp(uv,.001,.999)).rgb;}
 vec3 grade(vec3 col){
- col*=sqrt(exp5);float value=dot(col,vec3(.27,.59,.14));
+ col*=sqrt(exp5);
+ if(whole>.5)return col;
+ float value=dot(col,vec3(.27,.59,.14));
  vec3 pal=mix(lowTone,midTone,smoothstep(.0,.54,value));
  pal=mix(pal,highTone,smoothstep(.5,.91,value));
  col=mix(col,pal,colorMix*.82);
@@ -42,6 +48,7 @@ vec3 horizon(vec2 p,vec3 bg){
  halo+=vec3(.85,.96,1.)*exp(-abs(height)*231.)*(.46+.47*sun);
  halo+=vec3(1.,.51,.19)*sun*exp(-abs(height)*26.)*.48;
  if(height>0.)return bg+grade(halo);
+ cover=1.;
  vec3 normal=vec3(v,sqrt(max(0.,radius*radius-dot(v,v))))/radius;
  vec3 q=normal; q.xz=rot(.018*time+yaw*.22)*q.xz;
  vec3 wind=q*11.+vec3(.024*time,0.,.012*time);
@@ -75,6 +82,7 @@ vec3 rings(vec2 p,vec3 bg){
  float radius=length(plane)/R,angle=atan(plane.y,plane.x);
  vec3 col=bg;
  if(d<1.){
+  cover=1.;
   vec3 norm=vec3(v/R,sqrt(1.-d*d));
   vec3 q=norm;q.xz=rot(time*.036+yaw*.25)*q.xz;
   float cloud=clouds(q*7.);
@@ -96,7 +104,9 @@ vec3 rings(vec2 p,vec3 bg){
   float alpha=gap*smoothstep(1.17,1.31,radius)*(1.-smoothstep(3.,5.7,radius));
   vec3 hue=mix(vec3(.31,.58,.86),vec3(1.,.75,.46),smoothstep(.36,.64,band));
   float flecks=pow(grain,9.)*1.52+pow(n(vec2(radius*94.,arc*124.)),14.)*1.2;
-  col=mix(col,grade(hue*(.14+band*1.03+grain*.14+flecks)),alpha*smoothstep(.14,.66,band));
+  alpha*=smoothstep(.14,.66,band);
+  col=mix(col,grade(hue*(.14+band*1.03+grain*.14+flecks)),alpha);
+  cover=max(cover,.9*alpha);
  }
  // Drifting ice in successively nearer strata, with separate parallax.
  for(int i=0;i<3;i++){
@@ -121,9 +131,11 @@ vec3 shore(vec2 p,vec3 bg){
  float horizonGlow=exp(-abs(y)*18.);
  float coastHeight=coast(p,.07*sin(yaw))*smoothstep(.09,.72,abs(p.x))-.012;
  if(y>=0.){
-  vec3 col=mix(bg,vec3(.024,.043,.074),1.-smoothstep(coastHeight-.002,coastHeight+.002,y));
+  cover=1.-smoothstep(coastHeight-.002,coastHeight+.002,y);
+  vec3 col=mix(bg,vec3(.024,.043,.074),cover);
   return col+grade(vec3(.43,.29,.2)*horizonGlow*(.56+.6*fb(p*9.+time*.044)));
  }
+ cover=.9;
  vec3 ray=normalize(vec3(p.x,y,1.));
  float dist=(.76+.06*sin(time*.73))/max(.001,-ray.y);
  vec2 pos=ray.xz*dist+vec2(sin(yaw)*1.3,time*.15);
@@ -160,17 +172,39 @@ vec3 shore(vec2 p,vec3 bg){
  col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow);
  return col;
 }
-float iceHeight(vec2 p){
+// Hardware filtering resolves 1/256 texel, coarser than the step used for the
+// normals below. Interpolate those samples in full precision.
+float exactNoise(vec2 p){
+ vec2 f=fract(p);ivec2 a=ivec2(floor(p));
+ vec4 v=vec4(texelFetch(noise,a&511,0).r,texelFetch(noise,(a+ivec2(1,0))&511,0).r,
+  texelFetch(noise,(a+ivec2(0,1))&511,0).r,texelFetch(noise,(a+1)&511,0).r);
+ return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
+}
+float terrain(vec2 p,bool exact){
  float corridor=abs(p.x+.53*sin(p.y*.59)+.3*sin(p.y*1.61));
  float ridge=smoothstep(.84,4.4,corridor);
  float rock=0.,w=.59;
  vec2 q=p*.62;
  for(int j=0;j<5;j++){
-  float tooth=1.-abs(n(q)*2.-1.);
+  float tooth=1.-abs((exact?exactNoise(q):n(q))*2.-1.);
   rock+=w*tooth*tooth;
   q=mat2(1.66,1.31,-1.31,1.66)*q+13.;w*=.48;
  }
  return .11*rock+ridge*(.28+3.51*rock)*(1.-.86*fx[5]-.56*fx[4]-.56*ascent.x);
+}
+float iceHeight(vec2 p){return terrain(p,false);}
+float iceFine(vec2 p){return terrain(p,true);}
+// Soft shadow toward the light: the closest miss along the ray sets the penumbra.
+float iceShadow(vec3 v,vec3 light,float t){
+ float open=1.,s=.03+.012*t;
+ for(int i=0;i<14;i++){
+  vec3 q=v+light*s;
+  float gap=q.y-iceHeight(q.xz);
+  open=min(open,.12+9.*gap/s);
+  if(open<0.||q.y>4.5)break;
+  s*=1.38;
+ }
+ return smoothstep(0.,1.,sat(open));
 }
 vec3 frozen(vec2 p,vec3 bg){
  vec3 ro=vec3(.28*sin(time*.14),.67+.1*sin(time*.105),.24*time+yaw*.4);
@@ -192,14 +226,21 @@ vec3 frozen(vec2 p,vec3 bg){
  vec3 haze=vec3(.245,.39,.54)+vec3(.46,.22,.07)*exp(-abs(p.x)*4.);
  haze=mix(haze,vec3(.32,.147,.097)+vec3(.65,.39,.17)*exp(-abs(p.x-beacon.x)*6.),rock);
  vec3 col=bg+grade(haze*.65*exp(-abs(p.y+.06)*7.));
+ cover=hit?1.:.9*(1.-smoothstep(0.,.02,ray.y));
  if(!hit)col=mix(col,grade(haze*(.83-.64*fx[5])),(1.-.94*fx[5])*(1.-smoothstep(.0,.065,ray.y)));
  if(hit){
   for(int j=0;j<5;j++){float mid=(prev+t)*.5;vec3 pt=ro+mid*ray;if(pt.y<iceHeight(pt.xz)+.003)t=mid;else prev=mid;}
   vec3 v=ro+t*ray;
-  float e=.004+.001*t,h=iceHeight(v.xz);
-  vec3 normal=normalize(vec3(h-iceHeight(v.xz+vec2(e,0.)),e,h-iceHeight(v.xz+vec2(0.,e))));
+  float e=.004+.001*t,h=iceFine(v.xz);
+  vec3 normal=normalize(vec3(h-iceFine(v.xz+vec2(e,0.)),e,h-iceFine(v.xz+vec2(0.,e))));
   float snow=smoothstep(.39,.86,normal.y+fb(v.xz*5.)*.17);
-  float light=sat(dot(normal,normalize(vec3(.58,.42,.71))));
+  vec3 sun=normalize(vec3(.58,.42,.71));
+  float light=sat(dot(normal,sun)),cavity=1.;
+  if(tier==2){
+   light*=.12+.88*iceShadow(v,sun,t);
+   float around=iceHeight(v.xz+vec2(.16,0.))+iceHeight(v.xz-vec2(.16,0.))+iceHeight(v.xz+vec2(0.,.16))+iceHeight(v.xz-vec2(0.,.16));
+   cavity=mix(.55,1.12,sat(.5+2.2*(v.y-.25*around)));
+  }
   float vein=abs(fb(v.xz*vec2(8.,1.7))-.45);
   vec3 albedo=mix(vec3(.028,.104,.18),vec3(.56,.82,.99),snow);
   albedo+=vec3(.01,.32,.49)*exp(-85.*vein);
@@ -207,13 +248,20 @@ vec3 frozen(vec2 p,vec3 bg){
   if(v.y<.14)ice=mix(ice,vec3(.019,.15,.23)+.41*sky(vec2(st.x+.055*normal.x,.79-st.y+.028*normal.z)),.67);
   vec3 cliff=vec3(.16,.095,.086)*(.2+light*2.)*(.25+fb(v.xz*26.));
   cliff+=vec3(.7,.32,.11)*pow(sat(dot(normal,normalize(vec3(-v.x,.32,2.)))),4.)*groundLight*glowPower;
-  ice=mix(ice,cliff,rock);
+  ice=mix(ice,cliff,rock)*cavity;
   col=grade(mix(ice,haze,1.-exp(-.044*t-.0014*t*t)));
  }
+ // Snow, or embers in the rock valley: offset within the cell, drawn out along the fall.
  for(int j=0;j<3;j++){
-  vec2 grid=p*(83.+float(j)*48.)+time*vec2(1.3+float(j),1.75);
-  float flake=smoothstep(.93,.999,n(floor(grid)))*exp(-65.*dot(fract(grid)-.5,fract(grid)-.5));
-  col+=mix(vec3(.59,.82,.99),vec3(1.,.51,.17),rock)*flake*.7;
+  float layer=float(j);
+  vec2 fall=vec2(1.3+layer,1.75);
+  vec2 grid=p*(38.+layer*47.)+time*fall;
+  vec2 id=floor(grid),w=fract(grid)-.5-.5*(vec2(n(id+41.),n(id+87.))-.5);
+  fall=normalize(fall);
+  w=vec2(dot(w,fall),dot(w,vec2(-fall.y,fall.x)));
+  float flake=smoothstep(.94,1.,n(id))*exp(-w.x*w.x*66.-w.y*w.y*mix(190.,460.,n(id+9.)));
+  flake*=mix(1.,smoothstep(.40,-.10,p.y)*(.6+.4*sin(time*3.+90.*n(id+5.))),rock);
+  col+=mix(vec3(.59,.82,.99),vec3(1.,.51,.17),rock)*flake*.8;
  }
  return col;
 }
@@ -221,12 +269,13 @@ void main(){
  vec2 p=(st-.5)*res/res.y;
  vec3 bg=sky(st);
  vec3 col=worlds[0]*bg;
- if(worlds[1]>.0001)col+=worlds[1]*horizon(p,bg);
- if(worlds[2]>.0001)col+=worlds[2]*rings(p,bg);
- if(worlds[3]>.0001)col+=worlds[3]*shore(p,bg);
- if(worlds[4]>.0001)col+=worlds[4]*frozen(p,bg);
+ float ground=0.;
+ if(worlds[1]>.0001){cover=0.;col+=worlds[1]*horizon(p,bg);ground+=worlds[1]*cover;}
+ if(worlds[2]>.0001){cover=0.;col+=worlds[2]*rings(p,bg);ground+=worlds[2]*cover;}
+ if(worlds[3]>.0001){cover=0.;col+=worlds[3]*shore(p,bg);ground+=worlds[3]*cover;}
+ if(worlds[4]>.0001){cover=0.;col+=worlds[4]*frozen(p,bg);ground+=worlds[4]*cover;}
  float halo=length((p-vec2(beacon.x,-.094))*vec2(1.,2.8));
  vec3 tint=vec3(1.,.45,.17)*(fx[1]+fx[2]+fx[5])+vec3(.09,.65,1.)*(fx[3]+fx[4]);
  col+=tint*groundLight*glowPower*(.37+.08*sin(streamClock*3.))*exp(-halo*9.)*(1.-worlds[0]);
- gl_FragColor=vec4(col,1.);
+ gl_FragColor=vec4(col,ground);
 }

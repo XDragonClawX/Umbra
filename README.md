@@ -10,6 +10,8 @@ Das Repository herunterladen und `index.html` in einem Browser mit WebGL 2 öffn
 
 **W** öffnet die Szenenwahl, **J** startet die 15-minütige Journey und **D** den endlosen Dream-Modus. Mit **1–9** lässt sich der Bildstil wechseln. **S** öffnet den Stilmischer und **L** das Labor. **H** blendet die Oberfläche aus, **M** schaltet den Ton ein.
 
+Bildstil, Farbwelt, Kontrast und Sättigung gelten auch für die Landschaft. Unter **S** lässt sich das mit „Landschaft einbeziehen“ abschalten, dann verändert der Stil nur den Himmel.
+
 ## Into the Abyss
 
 **B** startet den fünfminütigen Tiefflug. Die Farbwelt Molten Gold begleitet den Anflug, den Wirbel bei 01:44, die Staubschichten und die Nahaufnahme der Lichtbögen. Unter **L** stehen zehn neue Regler. Die Grafikstufen berechnen bis zu zwei, vier und sechs Wirbel. Die Oberfläche im Vordergrund ist eine künstlerische Näherung im Shader `lens8.glsl`.
@@ -56,6 +58,10 @@ npm run build
 ```
 
 Der Build erzeugt `index.html` aus `main8.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds7.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
+
+`lens8.glsl` wird zweimal übersetzt. Ein Durchgang berechnet den Nebel in halber Auflösung, getrennt nach Schichten vor, zwischen und hinter den Scheibenschnitten. Der zweite setzt diese Schichten in voller Auflösung mit Scheibe, Sternen und Photonenringen zusammen. Ohne Float-Rendertargets läuft beides in einem Durchgang.
+
+Landschaften werden in HDR gerendert. Danach folgen in `main8.js` Bloom, Tonwerte und Kantenglättung, zuletzt der Bildstil aus `art8.glsl`. Der Alphakanal von `worlds7.glsl` enthält die Abdeckung durch die Landschaft. Weiche Schatten im Tal berechnet nur die Stufe Cinematic.
 
 ## Automatische Veröffentlichung
 

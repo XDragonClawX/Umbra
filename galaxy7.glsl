@@ -45,12 +45,11 @@ void main(){
  // Finite gas layer along the underside of the rotating spiral.
  float depth=p.y/span;
  if(abs(depth)<.63&&abs(p.x)<span*1.68&&cloudMass>.0){
-  int layers=tier==0?6:(tier==1?11:16);
+  int layers=tier==0?12:(tier==1?22:32);
   vec3 fog=vec3(0.);float trans=1.;
-  float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-  for(int j=0;j<16;j++){
+  for(int j=0;j<32;j++){
    if(j>=layers)break;
-   float z=(float(j)+.5+.26*(jitter-.5))/float(layers)*2.6-1.3;
+   float z=(float(j)+.5)/float(layers)*2.6-1.3;
    vec2 plane=vec2(p.x/span,z);
    float rad=length(plane);
    if(rad>1.3)continue;
