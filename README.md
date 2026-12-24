@@ -1,4 +1,4 @@
-# UMBRA 7.0 · Cosmic Phenomena
+# UMBRA 8.0 · Abyssal Gravity
 
 Eine interaktive Three.js-Reise durch fünf Phänomene und fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
 
@@ -6,9 +6,15 @@ Eine interaktive Three.js-Reise durch fünf Phänomene und fünf Schauplätze mi
 
 ## Start
 
-Das Repository herunterladen und `index.html` in einem Browser mit WebGL 2 öffnen. Die HTML-Datei enthält die gesamte Demo und funktioniert offline. Die Zusätze `#ascension`, `#journey` und `#dream` starten die entsprechenden Modi direkt.
+Das Repository herunterladen und `index.html` in einem Browser mit WebGL 2 öffnen. Die HTML-Datei enthält die gesamte Demo und funktioniert offline. Die Zusätze `#abyss`, `#ascension`, `#journey` und `#dream` starten die entsprechenden Modi direkt.
 
 **W** öffnet die Szenenwahl, **J** startet die 15-minütige Journey und **D** den endlosen Dream-Modus. Mit **1–9** lässt sich der Bildstil wechseln. **S** öffnet den Stilmischer und **L** das Labor. **H** blendet die Oberfläche aus, **M** schaltet den Ton ein.
+
+## Into the Abyss
+
+**B** startet den fünfminütigen Tiefflug. Die Farbwelt Molten Gold begleitet den Anflug, den Wirbel bei 01:44, die Staubschichten und die Nahaufnahme der Lichtbögen. Unter **L** stehen zehn neue Regler. Die Grafikstufen berechnen bis zu zwei, vier und sechs Wirbel. Die Oberfläche im Vordergrund ist eine künstlerische Näherung im Shader `lens8.glsl`.
+
+Unter **Studio → Export** lässt sich die Darstellung für Bildschirm, 16:9, 21:9 und 9:16 wählen. Videos werden bei festem Format mit angepasster Aufnahmeauflösung gerendert. Codec und tatsächliche Bildrate hängen vom Browser und der GPU ab.
 
 ## Phänomene und Ascension
 
@@ -38,7 +44,7 @@ Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen geh
 | 12:00 | Scheibendurchflug |
 | 14:00 | Heimkehr zum Ozean |
 
-Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Auf fünf Lichtphänomene folgen die Ringe und der freie Weltraum. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Die manuelle Szenenwahl beendet die automatische Reise.
+Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Auf fünf Lichtphänomene folgen die Ringe und der freie Weltraum. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 10:44 beginnt Into the Abyss mit Molten Gold. Nach 15:44 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
 
 ## Entwicklung
 
@@ -49,7 +55,7 @@ npm ci
 npm run build
 ```
 
-Der Build erzeugt `index.html` aus `main7.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds7.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
+Der Build erzeugt `index.html` aus `main8.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds7.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
 
 ## Automatische Veröffentlichung
 

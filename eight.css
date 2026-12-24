@@ -1,0 +1,5 @@
+canvas{position:absolute;inset:0;margin:auto}
+#studio #abyssButton{color:#ffd69a;border-color:#ffc27870;background:linear-gradient(112deg,#71321977,#fcb24818)}
+#palettes{grid-template-columns:repeat(3,minmax(0,1fr))}
+#studio #palettes button{font-size:11px}
+@media(max-width:520px){#flightName{max-width:100px}#artbar{z-index:3}}
