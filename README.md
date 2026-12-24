@@ -1,14 +1,28 @@
-# UMBRA 6.0 · Worlds Beyond
+# UMBRA 7.0 · Cosmic Phenomena
 
-Eine interaktive Three.js-Reise durch fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
+Eine interaktive Three.js-Reise durch fünf Phänomene und fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
 
 ![Planetenrand, Planetenringe, Ozean und Eislandschaft](scenes/worlds.jpg)
 
 ## Start
 
-Das Repository herunterladen und `index.html` in einem Browser mit WebGL 2 öffnen. Die HTML-Datei enthält die gesamte Demo und funktioniert offline. Die Zusätze `#journey` und `#dream` starten die entsprechenden Modi direkt.
+Das Repository herunterladen und `index.html` in einem Browser mit WebGL 2 öffnen. Die HTML-Datei enthält die gesamte Demo und funktioniert offline. Die Zusätze `#ascension`, `#journey` und `#dream` starten die entsprechenden Modi direkt.
 
 **W** öffnet die Szenenwahl, **J** startet die 15-minütige Journey und **D** den endlosen Dream-Modus. Mit **1–9** lässt sich der Bildstil wechseln. **S** öffnet den Stilmischer und **L** das Labor. **H** blendet die Oberfläche aus, **M** schaltet den Ton ein.
+
+## Phänomene und Ascension
+
+**P** öffnet die Phänomenwahl. Die automatische Zuordnung des Schauplatzes lässt sich dort abschalten. „Original“ zeigt wieder das schwarze Loch ohne Lichtströme.
+
+| Phänomen | Startszene | Bewegung |
+|---|---|---|
+| Celestial Falls | Frozen World | Goldene Lichtströme im Felsental |
+| Reverse Gravity | Last Horizon | Materie steigt zum schwarzen Loch auf |
+| Starfall Ocean | Silent Shore | Fünf Kaskaden mit leuchtenden Wellenringen |
+| Aurora Veil | Frozen World | Türkise und violette Schleier über dem Eis |
+| Tree of Creation | Frozen World | Pulse steigen durch Lichtwurzeln in eine verzweigte Krone |
+
+**A** startet Ascension. Bei einfacher Geschwindigkeit dauert der Aufstieg 180 Sekunden. Für den Flug aus dem Tal bis über die Galaxie eignet sich Celestial Falls. Andere Phänomene behalten ihr eigenes Motiv. Die Steuerung im Labor gilt auch in Dream. Die Grafikstufe skaliert Faser- und Partikelzahlen, Cinematic verwendet die eingestellten Höchstwerte.
 
 ## Journey
 
@@ -24,7 +38,7 @@ Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen geh
 | 12:00 | Scheibendurchflug |
 | 14:00 | Heimkehr zum Ozean |
 
-Im Dream-Modus wechseln die Schauplätze alle 92 Sekunden. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Die manuelle Szenenwahl beendet die automatische Reise.
+Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Auf fünf Lichtphänomene folgen die Ringe und der freie Weltraum. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Die manuelle Szenenwahl beendet die automatische Reise.
 
 ## Entwicklung
 
@@ -35,7 +49,7 @@ npm ci
 npm run build
 ```
 
-Der Build erzeugt `index.html` aus `main6.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
+Der Build erzeugt `index.html` aus `main7.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds7.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
 
 ## Automatische Veröffentlichung
 
