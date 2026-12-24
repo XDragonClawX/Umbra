@@ -36,3 +36,11 @@ npm run build
 ```
 
 Der Build erzeugt `index.html` aus `main6.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
+
+## Automatische Veröffentlichung
+
+Bei jedem Push eines Branches oder Tags mit diesem Workflow baut GitHub Actions die Demo neu. Auch Testbranches aktualisieren die öffentliche Seite. Bei parallelen Pushes hat der jüngste Stand Vorrang. Ein manueller Start ist über **Actions → Publish UMBRA demo → Run workflow** möglich.
+
+Der Build übergibt nur die erzeugte `index.html` an einen getrennten Job. Dieser aktualisiert bei Änderungen den Branch `main` von [Umbra-Demo](https://github.com/XDragonClawX/Umbra-Demo). GitHub Pages veröffentlicht die [Demo](https://xdragonclawx.github.io/Umbra-Demo/). Änderungen direkt in der öffentlichen HTML-Datei werden beim nächsten Build überschrieben.
+
+Der Schlüssel `UMBRA_DEMO_DEPLOY_KEY` liegt als Actions-Secret im privaten Repository und gehört zum schreibberechtigten Deploy-Key des Demo-Repositorys. Nur vertrauenswürdige Personen sollten Änderungen an Workflows und veröffentlichbaren Branches vornehmen.

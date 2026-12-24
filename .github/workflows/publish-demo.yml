@@ -1,0 +1,69 @@
+name: Publish UMBRA demo
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: umbra-public-demo
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Build standalone demo from source
+        run: |
+          rm -f index.html
+          npm run build
+          test -s index.html
+          test ! -L index.html
+          grep -qi '<canvas' index.html
+          grep -qi '</html>' index.html
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: demo
+          path: index.html
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: XDragonClawX/Umbra-Demo
+          ref: main
+          path: site
+          ssh-key: ${{ secrets.UMBRA_DEMO_DEPLOY_KEY }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: demo
+          path: dist
+      - name: Publish only the generated page
+        run: |
+          install -m 0644 dist/index.html site/index.html
+          cd site
+          touch .nojekyll
+          git add -- index.html .nojekyll
+          if git diff --cached --quiet; then
+            echo "Demo already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update UMBRA demo"
+          git push origin HEAD:main
