@@ -1,3 +1,15 @@
+// Built in up to two passes. FOG_ONLY integrates the soft, expensive fog into a small target,
+// one layer per stretch between disc crossings. FOG_LAYERS renders everything else at full
+// resolution and puts the layers back between the crossings. Without either, one pass does it all.
+#ifdef FOG_ONLY
+layout(location=0) out vec4 layer0;
+layout(location=1) out vec4 layer1;
+layout(location=2) out vec4 layer2;
+layout(location=3) out vec4 layer3;
+#endif
+#ifdef FOG_LAYERS
+uniform sampler2D fog0,fog1,fog2,fog3;
+#endif
 uniform int tier;
 uniform float matter,temperature,doppler,erupt,rays,fieldStrength;
 varying vec2 st;
@@ -111,8 +123,11 @@ vec2 flow(vec2 dir,float r,float age){
  float origin=pow(pow(r,1.5)+1.55*age,.666667);
  return rot(dir,yaw-4.9*log(origin/r))*origin;
 }
+float discEdge(float r){
+ return smoothstep(1.65,3.45,r)*mix(.13,1.,smoothstep(2.35,3.58,r))*(1.-smoothstep(8.,16.,r));
+}
 vec4 gas(float r,vec3 pos,float L,float phase){
- float edge=smoothstep(1.65,3.45,r)*mix(.13,1.,smoothstep(2.35,3.58,r))*(1.-smoothstep(8.,16.,r));
+ float edge=discEdge(r);
 
  vec2 parcel=flow(normalize(pos.xz),r,phase);
  vec2 p=normalize(parcel);
@@ -153,7 +168,9 @@ float field(vec3 p){
 }
 // The filaments and their extinction share a comoving material coordinate.
 // Two timed parcels prevent unbounded shear in the thin inner spiral arms.
-vec3 fog(vec3 p,float ds,float L,inout float tr){
+// ds is the length of the whole step, part the share this sample stands for.
+// The limits on ds apply to the step, so a split step keeps its total.
+vec3 fog(vec3 p,float ds,float part,float L,inout float tr){
  float r=length(p.xz),h=p.y/(.059*r+.062);
  if(abs(h)>4.4||r<1.38||r>17.)return vec3(0.);
  float wake=0.;
@@ -204,10 +221,10 @@ vec3 fog(vec3 p,float ds,float L,inout float tr){
  float hot=exp(5.4*(f-.5)+1.85*(ribbon-.33)-.60*h*h);
  float edge=smoothstep(1.48,3.8,r)*(1.-smoothstep(10.,17.,r));
  float g=1./max(.58,1.-doppler*.707*L*pow(max(3.,r),-1.5));
- float path=matter*hot*edge*min(ds,2.4);
+ float path=matter*hot*edge*part*min(ds,2.4);
  float soot=smoothstep(.43,.75,smoke+.27*(layer-.5))*smoothstep(4.4,8.,r);
  soot*=absorption;
- float tau=path*(.056+.32*soot)+min(ds,2.)*.14*soot*exp(-.30*h*h)*edge;
+ float tau=path*(.056+.32*soot)+part*min(ds,2.)*.14*soot*exp(-.30*h*h)*edge;
  float prev=tr;tr*=exp(-min(7.,tau));
  vec3 tint=mix(vec3(1.,.092,.018),vec3(1.,.56,.23),smoothstep(.19,.83,f+.19*(g-1.)));
  tint=mix(tint,vec3(.57,.81,1.),smoothstep(1.18,1.84,g+.32*(ribbon-.25)));
@@ -220,7 +237,7 @@ vec3 fog(vec3 p,float ds,float L,inout float tr){
  float arc=sin(2.*shear-.54*time);
  float height=1.98*arc+.54*sin(6.*shear+time*.28)+.46*(f-.5);
  float strand=exp(-abs(h-height)*5.7)*pow(max(0.,sin(3.*shear-.51*time)),6.);
- result+=fieldStrength*edge*strand*vec3(1.,.34,.067)*min(ds,.7)*(.32+.68*ribbon)*(.15+.45*pow(sin(.34*time+r*.39)*.5+.5,3.));
+ result+=fieldStrength*edge*strand*vec3(1.,.34,.067)*part*min(ds,.7)*(.32+.68*ribbon)*(.15+.45*pow(sin(.34*time+r*.39)*.5+.5,3.));
   // Volumetric shafts and arcing, intermittent plasma prominences.
  float cycle=time*.54+1.4;
  float event=pow(max(0.,cos(cycle)),8.);
@@ -228,9 +245,9 @@ vec3 fog(vec3 p,float ds,float L,inout float tr){
  float footprint=exp(-6.*abs(r-4.9-.76*sin(az*3.+time)));
  float loop=abs(h)-(.6+3.45*event)*cos(az*3.);
  float burst=event*footprint*exp(-2.8*abs(loop))*smoothstep(.15,.87,cos(az*3.));
- result+=burst8*erupt*burst*vec3(3.9,1.48,.57)*min(ds,1.2)*(.6+2.*ribbon);
+ result+=burst8*erupt*burst*vec3(3.9,1.48,.57)*part*min(ds,1.2)*(.6+2.*ribbon);
  float shafts=pow(max(0.,cos(az*13.+.53*h+2.*smoke)),9.);
- result+=rays*edge*shafts*vec3(.99,.52,.24)*exp(-.51*abs(h)-.26*r)*min(ds,1.5)*(.13+.71*event)*(.39+ribbon);
+ result+=rays*edge*shafts*vec3(.99,.52,.24)*exp(-.51*abs(h)-.26*r)*part*min(ds,1.5)*(.13+.71*event)*(.39+ribbon);
  result*=mix(vec3(1.16,.65,.36),vec3(.62,1.02,1.8),smoothstep(.45,1.55,temperature)) * vec3(1.12,1.19,.93);
 
  return prev*result*(1.-immersion*.33);
@@ -240,9 +257,10 @@ vec3 fog(vec3 p,float ds,float L,inout float tr){
 // with frame dragging factored out to avoid the polar-coordinate singularity.
 uniform float spin;
 float radial(float u,float A,float B,float C){return u*(A+u*(1.5*B-2.*C*u));}
-vec3 traverse(vec3 col,vec3 ray,vec3 from){
+// Light in rgb, transmission in a.
+vec4 traverse(vec3 ray,vec3 from){
  // Resolve the wakes nearest to the moving camera with constant-distance samples.
- if(immersion<.002)return col;
+ if(immersion<.002)return vec4(0.,0.,0.,1.);
  float trans=1.;
  vec3 lit=vec3(0.);
  int samples=tier==0?12:(tier==1?21:32);
@@ -273,7 +291,31 @@ vec3 traverse(vec3 col,vec3 ray,vec3 from){
   lit+=trans*(1.-transmission)*light;
   trans*=transmission;
  }
- return mix(col,lit+trans*col,immersion*.77);
+ return vec4(lit,trans);
+}
+
+// Fog along the stretch [start,end] of one geodesic step.
+vec3 haze(vec3 n,vec3 nextN,float u,float nextU,float twist,float drag,float stepM,float L,float start,float end,inout float tr){
+ vec3 sum=vec3(0.);
+ float mid=.5*(u+nextU);
+#ifdef FOG_ONLY
+ int sub=tier==2?3:2;
+#else
+ int sub=1;
+#endif
+ float spread=sub>1?1.:smoothstep(.0,.26,immersion)*(1.-smoothstep(.275,.33,mid));
+ if(immersion>.00001&&mid<.33){
+  sub=tier==0?2:(tier==1?4:6);
+ }
+ for(int part=0;part<6;part++){
+  if(part>=sub)break;
+  float phase=mix(start,end,mix(.5,(float(part)+.5)/float(sub),spread));
+  float uu=max(.03,mix(u,nextU,phase));
+  vec3 p=normalize(mix(n,nextN,phase))/uu;
+  p.xz=rot(p.xz,-twist-phase*drag);
+  sum+=fog(p,stepM/(uu*uu*float(sub)),end-start,L,tr);
+ }
+ return sum;
 }
 
 void main(){
@@ -285,48 +327,84 @@ void main(){
  float L=b*v.x*c,Q=b*b-L*L-spin*spin*s*s;
  float A=spin*spin-Q-L*L,B=Q+(L-spin)*(L-spin),C=spin*spin*Q;
  float w=max(1.3,sqrt(max(.0,-A)));
- float da=tier==0?.163:(tier==1?.104:.067);
- float stepM=da/w,k=2.*(1.-cos(da))/(w*w),init=sin(da)/w;
- vec3 n=from,prevN=from*cos(da)-b*side*init;
+ // A whole number of steps per half orbit, so every disc crossing of a ray has the
+ // same phase within its step.
+ float da=PI/(tier==0?19.:(tier==1?30.:47.));
+ float stepM=da/w,k=2.*(1.-cos(da))/(w*w);
+ // Begin a fraction of a step behind the camera, chosen to put the crossings in
+ // mid-step. With a free phase the thin fog layer slips between samples and
+ // leaves radial seams. The latitude oscillates with frequency swing.
+ float swing=sqrt(max(.01,-A-spin*spin)),slope=b*side.y;
+ swing=sqrt(swing*swing+1.5*spin*spin*(s*s+slope*slope/(swing*swing)));
+ float meet=atan(abs(s),(s<0.?1.:-1.)*slope/swing)/(swing*stepM);
+ // Inside the fog the free phase is less visible than the pattern this would add.
+ float lead=fract(.5-meet)*(1.-smoothstep(0.,.03,invDistance));
  float u=invDistance;
  float radialSpeed=sqrt(max(.0,1.+u*u*(A+u*(B-C*u))));
- float prevU=u+.5*k*radial(u,A,B,C)-init*radialSpeed,twist=0.,tr=1.,steps=0.;
- vec3 col=vec3(0.);bool escaped=false;int hits=0;
+ float now=lead*da,before=now+da,pull=radial(u,A,B,C)/(w*w);
+ vec3 n=from*cos(now)-b*side*sin(now)/w,prevN=from*cos(before)-b*side*sin(before)/w;
+ float prevU=u+(1.-cos(before))*pull-sin(before)/w*radialSpeed,twist=0.,tr=1.,steps=0.;
+ u+=(1.-cos(now))*pull-sin(now)/w*radialSpeed;
+ vec3 col=vec3(0.);bool escaped=false;int hits=0,part=0;
+#ifdef FOG_ONLY
+ vec4 layers[3];layers[0]=layers[1]=layers[2]=vec4(0.,0.,0.,1.);
+ float open=1.;
+#endif
+#ifdef FOG_LAYERS
+ vec4 layers[3];
+ layers[0]=texture2D(fog0,st);layers[1]=texture2D(fog1,st);layers[2]=texture2D(fog2,st);
+#endif
  for(int i=0;i<224;i++){
   float nextU=2.*u-prevU+k*radial(u,A,B,C);
   vec3 nextN=2.*n-prevN+k*((A-2.*spin*spin*n.y*n.y)*n+vec3(0.,spin*spin*n.y,0.));
   float mid=.5*(u+nextU);
   float drag=stepM*spin*mid*(1.-spin*L*mid)/max(.06,1.-mid+spin*spin*mid*mid);
-  if(mid>.056&&mid<.72&&mode!=1){
-   float ds=stepM/(mid*mid);
-   int sub=1;
-   if(immersion>.00001&&mid<.33){
-    sub=tier==0?2:(tier==1?4:6);
-   }
-   for(int part=0;part<10;part++){
-    if(part>=sub)break;
-    float phase=mix(.5,(float(part)+.5)/float(sub),smoothstep(.0,.26,immersion)*(1.-smoothstep(.275,.33,mid)));
-    float uu=max(.03,mix(u,nextU,phase));
-    vec3 p=normalize(mix(n,nextN,phase))/uu;
-    p.xz=rot(p.xz,-twist-phase*drag);
-    col+=fog(p,stepM/(uu*uu*float(sub)),L,tr);
-   }
-  }
-  if(n.y*nextN.y<0.){
-   float t=n.y/(n.y-nextN.y);
-   float r=1./max(.001,mix(u,nextU,t));
+  // Fog in front of the disc, the disc itself, then the fog behind it.
+  float cut=n.y*nextN.y<0.?n.y/(n.y-nextN.y):-1.;
+  bool hazy=mid>.056&&mid<.72&&mode!=1;
+#ifndef FOG_LAYERS
+  if(hazy)col+=haze(n,nextN,u,nextU,twist,drag,stepM,L,i==0?lead:0.,cut<0.?1.:cut,tr);
+#endif
+  if(cut>=0.){
+#ifdef FOG_LAYERS
+   if(part<3){col+=tr*layers[part].rgb;tr*=layers[part].a;part++;}
+#endif
+#ifdef FOG_ONLY
+   if(part<2){layers[part]=vec4(col,tr);part++;open*=tr;col=vec3(0.);tr=1.;}
+#endif
+   float r=1./max(.001,mix(u,nextU,cut));
    if(r>1.49&&r<16.){
-    vec3 pos=normalize(mix(n,nextN,t));pos.xz=rot(pos.xz,-twist-t*drag);
+#ifdef FOG_ONLY
+    open*=1.-.94*discEdge(r)*(1.-immersion);
+#else
+    vec3 pos=normalize(mix(n,nextN,cut));pos.xz=rot(pos.xz,-twist-cut*drag);
     float age=mod(time,8.);
     vec4 light=mix(gas(r,pos,L,age),gas(r,pos,L,age+8.),.5+.5*cos(age*.39269908));
     float thin=1.-immersion;col+=light.rgb*tr*thin;tr*=1.-light.a*thin;hits++;
+#endif
    }
+#ifndef FOG_LAYERS
+   if(hazy)col+=haze(n,nextN,u,nextU,twist,drag,stepM,L,cut,1.,tr);
+#endif
   }
   steps+=1.;
-  if(nextU<0.){n=normalize(mix(n,nextN,u/(u-nextU)));escaped=true;break;}
+  if(nextU<0.&&i>0){n=normalize(mix(n,nextN,u/(u-nextU)));escaped=true;break;}
+#ifdef FOG_ONLY
+  if(nextU>1.189||open*tr<.008)break;
+#else
   if(nextU>1.189||tr<.008)break;
+#endif
   prevN=n;n=nextN;prevU=u;u=nextU;twist+=drag;
  }
+ vec3 sight=normalize(-from+side*(flatB*invDistance));
+#ifdef FOG_ONLY
+ layers[part]=vec4(col,tr);
+ layer0=min(layers[0],26.);layer1=min(layers[1],26.);layer2=min(layers[2],26.);
+ layer3=traverse(sight,from);
+#else
+#ifdef FOG_LAYERS
+ for(int i=0;i<3;i++)if(i>=part){col+=tr*layers[i].rgb;tr*=layers[i].a;}
+#endif
  vec3 d=normalize(n);d.xz=rot(d.xz,-twist);
  vec2 skyPlane=rot((st-.5)*res/min(res.y,res.x*1.12),-bank);
  vec3 ray=normalize(-from+1.12*vec3(skyPlane.x,c*skyPlane.y,-s*skyPlane.y));
@@ -378,9 +456,17 @@ void main(){
   float jet=exp(-pow(abs(p.x-.11*sin(h*2.6-time*2.))/width,2.))*smoothstep(2.4,4.,h)*exp(-h*.076);
   col+=jets*fieldStrength*(.82+.18*sin(time*2.7))*vec3(.32,.54,1.)*jet*(.25+fb(vec2(p.x*7.,h*1.7-time*4.)))*smoothstep(.13,.41,c)*smoothstep(2.4,3.7,b);
  }
- if(mode==0)col=traverse(col,normalize(-from+side*(flatB*invDistance)),from);
+ if(mode==0&&immersion>=.002){
+#ifdef FOG_LAYERS
+  vec4 near=texture2D(fog3,st);
+#else
+  vec4 near=traverse(sight,from);
+#endif
+  col=mix(col,near.rgb+near.a*col,immersion*.77);
+ }
  if(mode==0)col=sea8(col,screen);
  if(mode==3)col=escaped?d*.45+.45:vec3(0.);
  if(mode==4)col=vec3(steps/165.,float(hits)*.32,escaped?.4:0.);
  gl_FragColor=vec4(clamp(col,0.,26.),1.);
+#endif
 }

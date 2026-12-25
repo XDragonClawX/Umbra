@@ -325,15 +325,78 @@ vec3 wire(vec3 base){
 
 
 
-uniform float contrast5,sat5;
+uniform float contrast5,sat5,whole;
+// Landscapes take on the light, pigment and line of a style. Its figures stay in the sky behind them.
+vec2 slope(vec2 at,vec2 e){
+ return vec2(l(src(at+vec2(e.x,0.)))-l(src(at-vec2(e.x,0.))),l(src(at+vec2(0.,e.y)))-l(src(at-vec2(0.,e.y))));
+}
+// A quarter-size copy: single pixels would make strokes and contours flicker.
+uniform sampler2D g0;
+vec3 calm(vec2 p){return texture2D(g0,clamp(p,.001,.999)).rgb;}
+vec3 painted(){
+ vec2 p=(st-.5)*res/res.y,pixel=res.y/res*.016;
+ float v=l(calm(st));
+ vec3 c=mix(calm(st),pigment(v,v),.6);
+ float relief=0.;
+ for(int layer=0;layer<2;layer++){
+  float s=layer==0?52.:74.,turn=(time+float(layer)*2.)/4.,age=4.*fract(turn);
+  float weight=smoothstep(0.,1.4,age)*(1.-smoothstep(2.6,4.,age));
+  vec2 shift=vec2(31.,17.)*mod(floor(turn),64.)+float(layer)*37.;
+  vec2 grid=p*s,cell=floor(grid);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+   vec2 id=cell+vec2(i,j);
+   float seed=n(id+shift),load=n(id+shift+67.);
+   vec2 center=id+.5+.6*(vec2(seed,load)-.5),at=.5+center/s*res.y/res;
+   // Follow the contours of the ground.
+   vec3 tone=calm(at);float light=l(tone);
+   vec2 g=vec2(l(calm(at+vec2(pixel.x,0.))),l(calm(at+vec2(0.,pixel.y))))-light;
+   vec2 axis=rot(.3*(load-.5))*normalize(vec2(-g.y,g.x)*sign(g.x+.0001)+vec2(.05,.06*sin(at.x*9.+at.y*7.)));
+   vec2 d=grid-center,b=vec2(dot(d,axis),dot(d,vec2(-axis.y,axis.x)));
+   b.y+=b.x*b.x*(seed-.5)*.4;b/=vec2(1.15+.35*seed,.2+.17*load);
+   float bristle=n(vec2(b.x*1.6+seed*91.,b.y*5.+load*81.));
+   float edge=1.-dot(b,b)+.38*(bristle-.5);
+   vec3 stroke=mix(tone,pigment(light*1.2+.05+.16*(load-.5),light+.11*(seed-.5)),.66)*(.84+.32*bristle);
+   float opacity=weight*smoothstep(-.075,.23,edge)*(.8+.19*seed);
+   c=mix(c,stroke,opacity);relief=mix(relief,.42*edge+.41*bristle,opacity);
+  }
+ }
+ return c*(1.+.46*clamp((dFdy(relief)-dFdx(relief))*res.y/630.,-.35,.35));
+}
+vec3 land(vec3 base,vec2 p,float r,vec2 unit){
+ float v=l(base);
+ vec2 g=slope(st,1.25/res);
+ float line=smoothstep(.05,.34,length(g));
+ vec3 c=base*styles[0];
+ if(styles[1]>.0001)c+=painted()*styles[1];
+ if(styles[2]>.0001)c+=(base*vec3(.62,.74,.95)+vec3(.07,.2,.27)*(.25+v)*exp(-r*1.1))*styles[2];
+ if(styles[3]>.0001)c+=(base*vec3(.72,.4,.86)+mix(vec3(.54,.16,1.),vec3(1.,.48,.21),smoothstep(.1,.6,v))*line*.6)*styles[3];
+ if(styles[4]>.0001)c+=ink(p,unit)*(.7+.3*smoothstep(.02,.4,v))*styles[4];
+ if(styles[5]>.0001){
+  float h=sin(9.*v+1.2*f(p*3.+time*.05)-1.9);
+  vec3 metal=mix(vec3(.023,.037,.06),vec3(.69,.8,.91),smoothstep(-.35,.97,h))*(.35+.95*v);
+  c+=(metal+pow(1.-abs(h),6.)*vec3(.98,.89,.73)*.45*v+base.bgr*.15)*styles[5];
+ }
+ if(styles[6]>.0001)c+=(mix(vec3(v),base,.4)*vec3(1.12,.8,.46)+vec3(1.,.66,.24)*line*(.35+.65*v))*styles[6];
+ if(styles[7]>.0001){
+  float net=1.-abs(f(p*6.+vec2(time*.16,time*.11))+f(p*7.-vec2(time*.12,-time*.17)+31.)-1.);
+  c+=(mix(vec3(.004,.045,.112),vec3(.05,.62,.68),v)+base*.35+vec3(.33,.77,.94)*pow(net,16.)*(.05+.42*v))*styles[7];
+ }
+ if(styles[8]>.0001){
+  float level=l(calm(st))*9.,contour=1.-smoothstep(.4,1.4,abs(fract(level+.5)-.5)/max(.02,fwidth(level)));
+  c+=(vec3(.005,.011,.036)+vec3(.14,.43,.65)*v*.35+mix(vec3(.64,.36,1.),vec3(.09,.85,1.),smoothstep(.05,.5,v))*(.85*line+.3*contour))*styles[8];
+ }
+ return c;
+}
 void main(){
  vec3 base=src(st);
+ float ground=whole*min(1.,texture2D(plate,st).a/.9);
  float scale=min(res.y,res.x*1.12);
  float size=.36*clamp(pow(zoom,.54),.63,1.48);
  vec2 unit=scale*size/res;
  vec2 p=rot(-bank*.54)*((st-.5)*res/scale-.54*vec2(pan,lift))/size;
  float r=length(p),a=atan(p.y,p.x);
  vec3 c=base*styles[0];
+ if(ground<.999){
  if(styles[1]>.0001)c+=night(p,r,a,unit)*styles[1];
  if(styles[2]>.0001)c+=watcher(base)*styles[2];
  if(styles[3]>.0001)c+=bloom(p,r,a,base)*styles[3];
@@ -342,6 +405,8 @@ void main(){
  if(styles[6]>.0001)c+=angel(p,r,base)*styles[6];
  if(styles[7]>.0001)c+=ocean(p,r,base,unit)*styles[7];
  if(styles[8]>.0001)c+=wire(base)*styles[8];
+ }
+ if(ground>.001)c=mix(c,land(base,p,r,unit),ground);
  c=mix(base,clamp(c,0.,1.),amount);
  float v=l(c);
  vec3 toned=mix(lowTone,midTone,smoothstep(.0,.54,v));

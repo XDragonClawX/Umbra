@@ -56,6 +56,10 @@ const plate=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
 const weights=new Float32Array([1,0,0,0,0,0,0,0,0]);
 Object.assign(U,{plate:{value:plate.texture},styles:{value:weights},amount:{value:1},colorMix:{value:0},lowTone:{value:new T.Vector3()},midTone:{value:new T.Vector3()},highTone:{value:new T.Vector3()}});
 const artistic=mat(artFrag);
+import orbitSource from './orbit8.glsl';
+import eventSource from './events8.glsl';
+import starSource from './star8.glsl';
+import portalSource from './portal8.glsl';
 import worldSource from './worlds7.glsl';
 const landscape=mat(worldSource);
 const skyFrame=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
@@ -63,15 +67,125 @@ const worldWeights=new Float32Array([0,0,0,0,1]);
 U.universe={value:skyFrame.texture};
 U.worlds={value:worldWeights};
 U.journeyLift={value:0};
-function finish(){
- const scene=worldWeights[0]<.99999;
- const target=scene?skyFrame:null;
- if(scene)skyFrame.setSize(U.res.value.x,U.res.value.y);
- if(U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value))draw(final,target);
- else {draw(final,plate);draw(artistic,target)}
- if(scene)draw(landscape,null);
+// The landscape renders above display white. Its highlights bloom separately from the sky,
+// which already carries its own bloom.
+const post=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
+const gleam=[4,8,16,32,64].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type}));
+const spill=[8,16,32,64].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type}));
+gleam.forEach((v,i)=>U['g'+i]={value:v.texture});
+spill.forEach((v,i)=>U['s'+i]={value:v.texture});
+U.whole={value:0};
+const toLinear='vec3 toLinear(vec3 c){return pow(max(c,vec3(0.)),vec3(1./.47));}\n';
+const highlights=mat(toLinear+`varying vec2 st;uniform sampler2D src,universe;
+void main(){
+ vec2 p=1./vec2(textureSize(src,0));vec3 sum=vec3(0.);float ground=0.;
+ for(int i=0;i<4;i++){
+  vec2 at=st+p*vec2(i%2==0?-1.:1.,i<2?-1.:1.);
+  vec4 v=texture2D(src,at);
+  vec3 added=max(vec3(0.),toLinear(v.rgb)-(1.-v.a)*toLinear(texture2D(universe,at).rgb));
+  float peak=max(added.r,max(added.g,added.b));
+  sum+=added*smoothstep(.3,1.3,peak)/(1.+.2*peak);
+  ground+=v.a;
+ }
+ gl_FragColor=vec4(sum,ground)*.25;
+}`);
+// Only sky that is actually visible may spill over the silhouettes in front of it.
+const skylineGlow=mat(`varying vec2 st;uniform sampler2D b3,g0,exposure;uniform float exp5;
+void main(){
+ vec2 p=1./vec2(textureSize(g0,0));
+ float ground=.25*(texture2D(g0,st-p).a+texture2D(g0,st+p).a+texture2D(g0,st+p*vec2(1.,-1.)).a+texture2D(g0,st+p*vec2(-1.,1.)).a);
+ gl_FragColor=vec4(texture2D(b3,st).rgb*(1.-ground)*exp5*texture2D(exposure,vec2(.5)).r,1.);
+}`);
+const develop=mat(toLinear+`varying vec2 st;uniform sampler2D src,g0,g1,g2,g3,g4,s0,s1,s2,s3;
+uniform float bloom5,whole,styles[9],amount,colorMix,time;uniform vec3 midTone,highTone;
+void main(){
+ vec4 v=texture2D(src,st);
+ vec3 c=toLinear(v.rgb);
+ vec3 glow=.045*texture2D(g0,st).rgb+.055*texture2D(g1,st).rgb+.065*texture2D(g2,st).rgb+.065*texture2D(g3,st).rgb+.05*texture2D(g4,st).rgb;
+ vec3 spill=1.-exp(-.13*texture2D(s0,st).rgb-.17*texture2D(s1,st).rgb-.15*texture2D(s2,st).rgb-.08*texture2D(s3,st).rgb);
+ if(whole<.5){
+  spill*=mix(1.,styles[0],amount);
+  spill=mix(spill,dot(spill,vec3(.27,.59,.14))*2.*toLinear(mix(midTone,highTone,.5)),colorMix);
+ }
+ c+=bloom5*(glow+v.a*spill);
+ // Overexposed light keeps part of its hue instead of clipping each channel.
+ float peak=max(1.,max(c.r,max(c.g,c.b)));
+ c=mix(min(c,vec3(1.)),mix(c/peak,vec3(1.),(1.-1./peak)*.6),.4);
+ float dither=fract(52.982*fract(dot(gl_FragCoord.xy+5.588*floor(time*24.),vec2(.06711,.005837))))-.5;
+ gl_FragColor=vec4(pow(c,vec3(.47))+dither/255.,v.a);
+}`);
+// FXAA, limited to solid ground so stars, water and ring dust stay sharp.
+const smoothing=mat(`varying vec2 st;uniform sampler2D src;uniform float whole;
+float luma(vec4 c){return dot(c.rgb,vec3(.299,.587,.114));}
+// A style pass still needs the coverage. The canvas has to be opaque.
+void show(vec4 c){gl_FragColor=vec4(c.rgb,whole>.5?c.a:1.);}
+void main(){
+ vec2 p=1./vec2(textureSize(src,0));
+ vec4 mid=texture2D(src,st),nw=texture2D(src,st-p),ne=texture2D(src,st+p*vec2(1.,-1.)),sw=texture2D(src,st+p*vec2(-1.,1.)),se=texture2D(src,st+p);
+ show(mid);
+ float ground=smoothstep(.93,1.,max(mid.a,max(max(nw.a,ne.a),max(sw.a,se.a))));
+ float a=luma(nw),b=luma(ne),c=luma(sw),d=luma(se),m=luma(mid);
+ float low=min(m,min(min(a,b),min(c,d))),high=max(m,max(max(a,b),max(c,d)));
+ if(ground<=0.||high-low<max(.03,high*.11))return;
+ vec2 dir=vec2(c+d-a-b,a+c-b-d);
+ dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+max((a+b+c+d)*.03125,.0078)),-8.,8.)*p;
+ vec4 near=.5*(texture2D(src,st-dir/6.)+texture2D(src,st+dir/6.));
+ vec4 far=.5*near+.25*(texture2D(src,st-dir*.5)+texture2D(src,st+dir*.5));
+ float l=luma(far);
+ show(mix(mid,l<low||l>high?near:far,ground));
+}`);
+// The Wormhole shows a second landscape under a mirrored sky with red and blue exchanged.
+// The same swap applied twice restores the sky, so flying through is seamless.
+const farSky=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
+const farPost=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
+const joined=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
+const farWeights=new Float32Array(5);
+Object.assign(U,{farScene:{value:farPost.texture},portal:{value:new T.Vector4(0,0,1,1)},eventPos:{value:new T.Vector2(0,.2)},
+ nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},eventSky:{value:0},mirrored:{value:0},
+ eater:{value:new T.Vector4(0,13,0,0)},tide:{value:new T.Vector4(0,1,1,0)}});
+const mirrorSky=mat(`varying vec2 st;uniform sampler2D universe;
+void main(){gl_FragColor=texture2D(universe,vec2(1.-st.x,st.y)).bgra;}`);
+const wormhole=mat(portalSource);
+function throughPortal(){
+ const {x,y}=U.res.value,r=U.portal.value.x,k=r<.12?.4:r<.3?.6:1;
+ joined.setSize(x,y);
+ if(r>.0004){
+ farSky.setSize(x,y);farPost.setSize(Math.max(1,Math.round(x*k)),Math.max(1,Math.round(y*k)));
+ draw(mirrorSky,farSky);
+ farWeights.fill(0);farWeights[nextWorld[activeWorld]]=1;
+ U.worlds.value=farWeights;U.universe.value=farSky.texture;draw(landscape,farPost);
+ U.worlds.value=worldWeights;U.universe.value=skyFrame.texture
+ }
+ U.src.value=post.texture;draw(wormhole,joined);
+ return joined
 }
-const lens=mat(frag), blur=mat(`varying vec2 st;uniform sampler2D src;
+function finish(){
+ const plain=U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value);
+ const open=U.portal.value.x>.0004||U.portal.value.y>.0005,scene=open||worldWeights[0]<.99999,whole=scene&&!plain&&$('#whole').checked;
+ U.whole.value=whole?1:0;
+ if(scene){const {x,y}=U.res.value;skyFrame.setSize(x,y);post.setSize(x,y);
+  for(const [chain,shift] of [[gleam,2],[spill,3]])chain.forEach((t,i)=>t.setSize(Math.max(1,x>>i+shift),Math.max(1,y>>i+shift)))}
+ const target=scene?skyFrame:null;
+ if(plain||whole)draw(final,target);
+ else {draw(final,plate);draw(artistic,target)}
+ if(!scene)return;
+ draw(landscape,post);
+ const view=open?throughPortal():post;
+ U.src.value=view.texture;draw(highlights,gleam[0]);
+ draw(skylineGlow,spill[0]);
+ for(const chain of [gleam,spill])for(let i=1;i<chain.length;i++){U.src.value=chain[i-1].texture;draw(blur,chain[i])}
+ // The sky is composited by now, so its buffer holds the developed image.
+ U.src.value=view.texture;draw(develop,skyFrame);
+ U.src.value=skyFrame.texture;draw(smoothing,whole?plate:null);
+ if(whole){U.src.value=plate.texture;draw(blur,gleam[0]);draw(artistic,null)}
+}
+// Fog is soft and costs most of the lens, so it renders at half resolution where float targets
+// exist. The disc, stars and photon rings stay sharp.
+const layered=levels[0].texture.type===T.HalfFloatType;
+const fogLayers=new T.WebGLRenderTarget(1,1,{count:4,depthBuffer:false,type:levels[0].texture.type});
+fogLayers.textures.forEach((v,i)=>U['fog'+i]={value:v});
+const fogPass=mat('#define FOG_ONLY\n'+frag);fogPass.glslVersion=T.GLSL3;
+const lens=mat((layered?'#define FOG_LAYERS\n':'')+frag), blur=mat(`varying vec2 st;uniform sampler2D src;
 void main(){vec2 p=1./vec2(textureSize(src,0));vec3 c=vec3(0.);
 for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(src,st+vec2(x,y)*p*1.35).rgb*float((2-abs(x))*(2-abs(y)))/16.;
 gl_FragColor=vec4(c,1.);}`);
@@ -670,7 +784,9 @@ let pixelScale=1;function size(){
  const d=Math.min([1,1.5,2.25][tier],devicePixelRatio*[.78,1,1.36][tier],Math.sqrt([1150000,2450000,5900000][tier]/(width*height)));
  const w=Math.max(2,2*Math.round(width*d*pixelScale/2)),h=Math.max(2,2*Math.round(height*d*pixelScale/2));resizeBuffers(w,h)}
 function resizeBuffers(w,h){
- gl.setSize(w,h,false);plate.setSize(w,h);glare.setSize(Math.max(1,w>>3),Math.max(1,h>>3));U.res.value.set(w,h);levels.forEach((t,i)=>t.setSize(Math.max(1,w>>i),Math.max(1,h>>i)));dirty=true
+ gl.setSize(w,h,false);plate.setSize(w,h);glare.setSize(Math.max(1,w>>3),Math.max(1,h>>3));
+ if(layered){const k=Math.min(.5,Math.sqrt(2100000/(w*h)));fogLayers.setSize(Math.ceil(w*k),Math.ceil(h*k))}
+ U.res.value.set(w,h);levels.forEach((t,i)=>t.setSize(Math.max(1,w>>i),Math.max(1,h>>i)));dirty=true
 }
 function draw(m,t){quad.material=m;gl.setRenderTarget(t);gl.render(quad,cam)}
 let dirty=true,playing=true,speed=1,e=.16,y=0,z=1,last=0,drag=null;
@@ -776,6 +892,11 @@ function frame(now){
   let pose=path5(clock),t=Math.min(1,elapsed/2.6),mix=t*t*t*(10+t*(-15+6*t));
   keys.forEach((k,i)=>U[k].value=entry?T.MathUtils.lerp(entry[i],pose[i],mix):pose[i]);
   if(t===1)entry=null;
+  // The Star Eater plays out beside the hole: flights keep their distance and look down on the stream.
+  if(route<7&&fx[7]>0){
+   const calm={zoom:.72+.13*(1-Math.exp(-.6*U.zoom.value)),tilt:.2+.06*Math.sin(4*U.tilt.value),bank:.45*U.bank.value,pan:.25*U.pan.value,lift:.25*U.lift.value};
+   for(const k in calm)U[k].value+=(calm[k]-U[k].value)*fx[7]
+  }
   dirty=false;
  }else{
   let a=1-Math.exp(-dt*4.4);dirty=false;
@@ -787,10 +908,10 @@ function frame(now){
  $('#seek').value=clock;$('#seek').style.setProperty('--pos',clock/duration()*100+'%');
  $('#stamp').textContent=route===6?ts(freeTime)+' / ∞':ts(clock)+' / '+ts(duration());$('#chapter').value=Math.floor(clock/15);
  const beat=flight&&route===0?clock:0;
- const dive=flight?(route===7?windowed(clock,720,765,789,843):route===0?windowed(beat,36,49,52.6,61.8):route===4?.76+.17*Math.sin(clock*Math.PI/30):route===1?windowed(clock,52,74,79,89):0):0;
+ const dive=(route<7?1-fx[7]:1)*(flight?(route===7?windowed(clock,720,765,789,843):route===0?windowed(beat,36,49,52.6,61.8):route===4?.76+.17*Math.sin(clock*Math.PI/30):route===1?windowed(clock,52,74,79,89):0):0);
  U.focus.value=flight?Math.max(windowed(beat,15,21,26,32),dive*.37)*settings.focus5:0;
  U.shutter.value=playing?speed:0;
- const amountDive=route===0?windowed(beat,41,48,52.4,59.7):dive*.75;
+ const amountDive=route===0?windowed(beat,41,48,52.4,59.7)*(1-fx[7]):dive*.75;
  U.invDistance.value=T.MathUtils.lerp(U.invDistance.value,dive/7.25,1-Math.exp(-dt*4));
  U.immersion.value=T.MathUtils.lerp(U.immersion.value,amountDive,1-Math.exp(-dt*4));
  if(amountDive===0&&U.immersion.value<1e-5)U.immersion.value=0;
@@ -872,6 +993,7 @@ names.forEach((label,i)=>{
  button('#palettes',i,title,()=>palette(i)).style.background='linear-gradient(110deg,#'+colors.join(',#')+')';
 });
 choose(0);palette(0);phase=fadeColor=1;
+$('#whole').onchange=()=>dirty=true;
 $('#intensity').oninput=e=>{
  U.amount.value=e.target.value/100;$('#percent').textContent=e.target.value+' %';dirty=true;
 };
@@ -996,7 +1118,7 @@ function path5(t){
  if(route===5)return [.72+.68*c(a),.51+.21*s(2*a),.16*s(a),.12*c(a),.06*s(a),base+a];
  const f=freeTime;
  if(dream){
-  const chapter=f%944-644;
+  const chapter=f%dreamLoop-dreamCalm;
   const close=(.5-.5*c(f*.057))**3, high=(.5+.5*c(f*.047+.9))**2;
   const normal=[.14+1.23*high*(1.-close)+.09*s(f*.12),.68+.21*high+1.19*close+.11*s(f*.097),.31*s(f*.062),.118*s(f*.073),.08*c(f*.051),base+f*.045+.52*s(f*.051)];
   if(chapter<0)return normal;
@@ -1030,7 +1152,7 @@ document.addEventListener('click',ev=>{
 },true);
 addEventListener('keydown',e=>{if(dream&&/^[1-9]$/.test(e.key))dreamOff()},true);
 $('#randomize').onclick=()=>{blending(-1);choose(Math.floor(Math.random()*9));palette(Math.floor(Math.random()*8))};
-const snapshot=()=>({aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
+const snapshot=()=>({aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,whole:$('#whole').checked,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
 function restore(v,full=false){
  if(!v)return;
  pickFx(v.phenomenon??1);$("#pairWorld").checked=v.pair??true;pickWorld(v.world||0,false);
@@ -1040,7 +1162,7 @@ function restore(v,full=false){
  if(U.jets.value!==v.jets)$('#jets').click();
  if(route!==v.route)launch(v.route)
  }else {controls.ratio(v.settings.ratio);for(const el of all("#fxLab input,#lab8 input")){let key=el.id.slice(7);controls[key](v.settings[key])}}
- blending(v.blend);choose(v.styleIndex);palette(v.paletteIndex);
+ $('#whole').checked=v.whole??true;blending(v.blend);choose(v.styleIndex);palette(v.paletteIndex);
  $('#intensity').value=v.strength*100;$('#intensity').oninput({target:$('#intensity')});
 }
 let favorites=load('favorites',[]);
@@ -1060,9 +1182,9 @@ addEventListener('pagehide',remember);document.addEventListener('change',remembe
 let framesSeen=0,fpsTime=0,frames=0;
 function tick5(dt){
  if(playing&&dream){
-  const next=(freeTime+dt*speed)%944;
-  if(next>=644&&freeTime%944<644){choose(0);palette(8)}
-  if(next<644&&((dreamAge+=dt*speed)>46||next<freeTime%944)){dreamAge=0;dreamScene()}
+  const next=(freeTime+dt*speed)%dreamLoop;
+  if(next>=dreamCalm&&freeTime%dreamLoop<dreamCalm){choose(0);palette(8)}
+  if(next<dreamCalm&&((dreamAge+=dt*speed)>46||next<freeTime%dreamLoop)){dreamAge=0;dreamScene()}
  }
  if(!playing||framesSeen++<3)wakeUI();
  if($('#idle').checked&&menu.hidden&&playing&&!recorder&&performance.now()-lastInput>5500)document.body.classList.add('idle');
@@ -1174,13 +1296,14 @@ function timedWorld(prev,next,mix){
  worldMenu(mix<.5?prev:next)
 }
 // Each Dream chapter pairs a landscape and a phenomenon, with a shared dissolve.
-const dreamChapters=[[4,1],[1,2],[3,3],[4,4],[4,5],[2,0],[0,0]];
+const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[4,4],[0,7],[4,5],[4,8],[2,0],[3,9],[0,0]];
+const dreamCalm=92*dreamChapters.length,dreamLoop=dreamCalm+300;
 function dreamPair(channel,initial){
- const age=freeTime%944;
- if(age>=644)return [0,0,1];
+ const age=freeTime%dreamLoop;
+ if(age>=dreamCalm)return [0,0,1];
  const step=Math.floor(age/92),k=step%dreamChapters.length;
- const prev=(!step&&freeTime>=944)?0:step?dreamChapters[(k+dreamChapters.length-1)%dreamChapters.length][channel]:initial;
- return [prev,dreamChapters[k][channel],smooth(age%92,0,18)]
+ const prev=(!step&&freeTime>=dreamLoop)?0:step?dreamChapters[(k+dreamChapters.length-1)%dreamChapters.length][channel]:initial;
+ return [prev,dreamChapters[k][channel],smooth(age%92,0,18),age%92]
 }
 function updateWorld(dt){
  U.journeyLift.value=0;
@@ -1191,7 +1314,9 @@ function updateWorld(dt){
   U.journeyLift.value=smooth(clock,325,470);
   $('#journeyPart').value=k;
  }else if(dream){
-  timedWorld(...dreamPair(0,selectedWorld));
+  // A flight through the Wormhole changes the landscape within its chapter.
+  const [prev,next,a,age]=dreamPair(0,selectedWorld),[fxPrev,fxNext]=dreamPair(1,selectedFx);
+  timedWorld(fxPrev===9?beyond(prev,passages(age+92)):prev,fxNext===9?beyond(next,passages(age)):next,a);
  }else if(route===8){
   timedWorld(selectedWorld,0,smooth(clock,76,114));sceneFade=1
  }else if(sceneFade<1){
@@ -1259,8 +1384,8 @@ function setupWorlds(){
 
 import galaxySource from './galaxy7.glsl';
 import strandSource from './filament7.glsl';
-const phenomenonNames=['Original','Celestial Falls','Reverse Gravity','Starfall Ocean','Aurora Veil','Tree of Creation'];
-const homes=[0,4,1,3,4,4], fx=new Float32Array([0,1,0,0,0,0]);
+const phenomenonNames=['Original','Celestial Falls','Reverse Gravity','Starfall Ocean','Aurora Veil','Tree of Creation','Supernova','Star Eater','Pulsar','Wormhole'];
+const homes=[0,4,1,3,4,4,3,0,4,4], fx=new Float32Array([0,1,0,0,0,0,0,0,0,0]);
 let selectedFx=1,shownFx=-1,fxFade=1,oldFx=fx.slice();
 const galaxy=mat(galaxySource);
 galaxy.transparent=true;galaxy.depthWrite=galaxy.depthTest=false;
@@ -1273,6 +1398,9 @@ for(const row of [
  ['cloudMass','Wolkendichte',0,3,1],['groundLight','Bodenlicht',0,3,1],
  ['dustCount','Partikel',0,18000,7500,250],['skyHeight','Galaxienhöhe',-.12,.19,0]
 ])slider('fxLab',...row);
+const events=mat(eventSource),tidalStar=mat(starSource.replace('//ORBIT',orbitSource));
+events.transparent=tidalStar.transparent=true;tidalStar.premultipliedAlpha=true;
+events.depthWrite=events.depthTest=tidalStar.depthWrite=tidalStar.depthTest=false;
 const setDirection=controls.flowDirection;
 controls.flowDirection=v=>{
  setDirection(v);
@@ -1296,7 +1424,7 @@ function particles7(motes){
   geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(indices);
   geo.setAttribute('seeds',new T.InstancedBufferAttribute(seed,4))
  }
- const material=new T.ShaderMaterial({uniforms:U,vertexShader:strandSource,defines:motes?{MOTES:1}:{},
+ const material=new T.ShaderMaterial({uniforms:U,vertexShader:strandSource.replace('//ORBIT',orbitSource),defines:motes?{MOTES:1}:{},
   fragmentShader:'varying vec3 radiance;void main(){gl_FragColor=vec4(radiance'+(motes?'*exp(-14.*dot(gl_PointCoord-.5,gl_PointCoord-.5))':'')+',1.);}',
   side:T.DoubleSide,forceSinglePass:true,transparent:true,blending:T.AdditiveBlending,depthTest:false,depthWrite:false});
  const obj=motes?new T.Points(geo,material):new T.Mesh(geo,material);
@@ -1304,26 +1432,97 @@ function particles7(motes){
 }
 const filaments=particles7(false),motes7=particles7(true);
 function drawPhenomena(){
- const mix=U.skyMix.value;
- if(mix<.99999){
+ const mix=U.skyMix.value,event=U.eventSky.value,hole=fx[0]+fx[2]+fx[7],flare=fx[7]*U.tide.value.w;
+ if(mix<.99999&&hole>.00001){
+  // A swallowed star makes the disc and the photon rings flare up.
+  const calm=[U.matter.value,U.crown.value,U.rays.value];
+  U.matter.value*=1+.55*flare;U.crown.value*=1+.9*flare;U.rays.value*=1+1.6*flare;
   if(tier>0)stir(U.time.value);
+  if(layered)draw(fogPass,fogLayers);
   draw(lens,levels[0]);
+  [U.matter.value,U.crown.value,U.rays.value]=calm;
   if(U.mode.value<3){drawBelt();if(flight&&route===0&&worldWeights[0]>.9999&&fx[0]>.999){transit(clock);nearField(clock)}}
  }else{gl.setRenderTarget(levels[0]);gl.clear()}
  if(fx[0]>.99999)return;
  gl.autoClear=false;
- if(mix>.00001)draw(galaxy,levels[0]);
+ if(mix>.00001&&event<.99999)draw(galaxy,levels[0]);
+ if(event>.00001)draw(events,levels[0]);
  gl.setRenderTarget(levels[0]);
  const density=[.36,.68,1][tier],count=Math.round(settings.strandCount*density);
  filaments.geometry.instanceCount=count;
  motes7.geometry.setDrawRange(0,Math.round(settings.dustCount*density));
- for(let i=1;i<=5;i++)if(fx[i]>.00001){
+ for(const i of [1,2,3,4,5,7])if(fx[i]>.00001){
   U.effect.value=i;U.travelSign.value=settings.flowDirection||([2,5].includes(i)?-1:1);
   U.powerScale.value=.105*Math.min(1.45,U.res.value.y/600)*1000/count*(i===4?2:1);
   filaments.material.uniformsNeedUpdate=true;gl.render(filaments,cam);
   if(settings.dustCount){U.powerScale.value=1.5;motes7.material.uniformsNeedUpdate=true;gl.render(motes7,cam)}
  }
+ if(fx[7]>.00001)draw(tidalStar,levels[0]);
  gl.autoClear=true
+}
+// Events run on their own clocks. Each repeats after a quiet end.
+const eventAge=new Float32Array(10),cycles={nova:70,eater:80,pulsar:9,portal:64},crossingAt=46;
+const nextWorld=[4,2,0,1,3];
+let starView=0,lastYaw=0,passed=0;
+const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
+function beyond(world,times){for(let i=0;i<times%5;i++)world=nextWorld[world];return world}
+function updateEvents(dt){
+ if(dream){
+  const [prev,next,,age]=dreamPair(1,selectedFx);
+  if(age!==undefined){eventAge[prev]=92+age;eventAge[next]=age}
+ }else if(playing)for(let i=6;i<10;i++)eventAge[i]+=dt*speed*settings.dilation*settings.flowRate;
+ const free=worldWeights[0],glow=settings.glowPower,{sin,cos,exp,pow,PI}=Math;
+ const event=fx[6]+fx[8]+fx[9];
+ U.eventSky.value=event;
+ const heights=(fx[6]*(.205-.13*free)+fx[8]*(.235-.16*free)+fx[9]*(.075-.04*free))/Math.max(event,1e-5);
+ U.eventPos.value.set(.16*sin(U.yaw.value)*(1-fx[9])+U.pan.value*.6-.05*fx[6],heights+.08*(U.tilt.value-.2)*(1-fx[9])+settings.skyHeight+.008*sin(U.time.value*.31));
+ // Supernova: restless giant, collapse, flash, expanding remnant.
+ {
+  const t=eventAge[6]%cycles.nova,age=t-12,after=Math.max(0,age),end=1-smooth(t,56,69),rise=smooth(age,0,.45);
+  const giant=smooth(t,0,3)*(.5+.12*sin(t*2.1)+.07*sin(t*5.3)+.9*smooth(age,-7,-1.6))*(1-.8*smooth(age,-1.6,-.05));
+  const star=age<0?giant:end*(rise*(46*exp(-after/.95)+5*exp(-after/3.6))+.4);
+  U.nova.value.set(age,.035+.45*pow(after/45,.42),star,rise*(1+1.6*exp(-after/2.6))*end);
+  const light=fx[6]*glow/(1+.22*glow*rise)*settings.groundLight*(age<0?.035*giant:end*(rise*(3.1*exp(-after/1.5)+1.05*exp(-after/7))+.13));
+  const cool=smooth(age,0,2)*(1-smooth(age,7,26));
+  U.novaLight.value.set(1.02-.35*cool,.86-.06*cool,.72+.32*cool).multiplyScalar(light);
+ }
+ // Star Eater: approach, stretching, the stream, the last light.
+ {
+  const t=eventAge[7]%cycles.eater,shrink=smooth(t,30,65);
+  const {x,y}=U.res.value,fit=Math.min(1,.54*x/Math.min(y,x*1.12));
+  const reach=(21-8.4*smooth(t,0,13)-1.3*smooth(t,20,60))*fit;
+  // A flight circles with the star, turning the view by hand looks around it.
+  const turned=U.yaw.value-lastYaw;lastYaw=U.yaw.value;
+  starView=flight?starView*exp(-.6*dt):starView-turned;
+  U.eater.value.set(U.yaw.value+starView-.42+.021*t,Math.max(5.5,reach),1.3*(.4+.6*fit)*(1-.82*shrink)*(1-smooth(t,63,67)),.95*smooth(t,13,36));
+  U.tide.value.set(1.1*smooth(t,17,41),t<63?1.12:1.12*(1-smooth(t,63,76)),(.65+.6*smooth(t,34,62))*(1-smooth(t,72,78)),smooth(t,37,60)*.6*(1-smooth(t,70,80))+smooth(t,64,69)*(1-smooth(t,69,80)));
+ }
+ // Pulsar: the magnetic axis turns on a cone that passes over the valley once per turn.
+ {
+  const from=new T.Vector3(U.eventPos.value.x,U.eventPos.value.y+.087,1).normalize();
+  const down=from.clone().negate();down.y-=.11;down.normalize();
+  const axis=new T.Vector3(.28,.93,.22).normalize(),c=-down.dot(axis),s=Math.sqrt(Math.max(0,1-c*c));
+  const a=axis.clone().cross(new T.Vector3(1,0,0)).normalize(),b=axis.clone().cross(a),turn=eventAge[8]*2*PI/cycles.pulsar;
+  U.beam.value.copy(axis).multiplyScalar(c).addScaledVector(a,s*cos(turn)).addScaledVector(b,s*sin(turn)).normalize();
+  const facing=exp(12*(Math.abs(U.beam.value.dot(down))-1));
+  U.novaLight.value.x+=.05*fx[8]*glow+.55*facing*fx[8]*glow*(1-worldWeights[4]);
+  U.novaLight.value.y+=.08*fx[8]*glow+.75*facing*fx[8]*glow*(1-worldWeights[4]);
+  U.novaLight.value.z+=.13*fx[8]*glow+facing*fx[8]*glow*(1-worldWeights[4]);
+ }
+ // Wormhole: it opens, drifts closer and swallows the view. Journey and Ascension keep their route.
+ {
+  const t=eventAge[9],tied=!dream&&(route===7||route===8),count=tied?0:passages(t);
+  const left=tied?999:crossingAt+count*cycles.portal-t,since=count?t-(crossingAt+(count-1)*cycles.portal):99;
+  const opening=count?smooth(since,5,13):smooth(t,.4,7);
+  const size=.15*opening*(1+.035*sin(t*.9))*(1+pow(7/(left+.3),2));
+  U.portal.value.set(fx[9]*size,fx[9]*Math.max(1-smooth(left,.45,1.7),count?1-smooth(since,.25,1.8):0),glow,1);
+  if(fx[9]<.001)U.portal.value.set(0,0,1,1);
+  if(!dream&&fx[9]>.5&&count>passed){
+   selectedWorld=nextWorld[selectedWorld];sceneFade=1;worldWeights.fill(0);worldWeights[selectedWorld]=1;worldMenu(selectedWorld)
+  }
+  passed=count;
+  U.mirrored.value=count%2
+ }
 }
 function showFx(i){
  if(shownFx===i)return;
@@ -1331,7 +1530,7 @@ function showFx(i){
  $('#fxButton').classList.toggle('active',i>0);$('#fxButton').title=phenomenonNames[i]+' · Phänomene (P)'
 }
 function pickFx(i,pair=false){
- selectedFx=i;oldFx.set(fx);fxFade=0;dirty=true;showFx(i);
+ selectedFx=i;oldFx.set(fx);fxFade=0;dirty=true;showFx(i);eventAge[i]=0;if(i===7)starView=0;
  if(pair&&(route===7||route===9))pickWorld(activeWorld);
  if(pair&&$('#pairWorld').checked)pickWorld(homes[i])
 }
@@ -1345,7 +1544,7 @@ function updatePhenomena(dt){
   fx.forEach((v,j)=>fx[j]=oldFx[j]*(1-a)+(j===selectedFx?a:0));dirty||=fxFade<1
  }
  // Let Dream drift through the falls and back before the next scene change.
- const drift=dream&&freeTime%944<92?windowed(freeTime%944,22,56,60,90):0;
+ const drift=dream&&freeTime%dreamLoop<92?windowed(freeTime%dreamLoop,22,56,60,90):0;
  const t=route===8?clock:drift*106,arc=route===8?1-smooth(t,22,68):0;
  const rise=.22*windowed(t,104,151,152,174);
  const approach=.72*windowed(t,43,103,143,168)+.21*windowed(t,82,106,108,134);
@@ -1354,7 +1553,9 @@ function updatePhenomena(dt){
  const x=.067*Math.sin(U.yaw.value)+U.pan.value*.6;
  const h=.216+.094*fx[5]+settings.skyHeight+.025*Math.sin(U.time.value*.15)+arc*.58+.08*(U.tilt.value-.45);
  U.beacon.value.set(T.MathUtils.lerp(x*(1-high),U.pan.value-.048*U.zoom.value,fx[2]),T.MathUtils.lerp(h*(1-high),U.lift.value,fx[2]));
- U.skyMix.value=Math.max(0,1-fx[0]-fx[2])
+ const field=fx[1]+fx[3]+fx[4]+fx[5],hole=fx[0]+fx[2]+fx[7];
+ U.skyMix.value=field>0?field/(field+hole):0;
+ updateEvents(dt)
 }
 function ascend(){
  if(dream)dreamOff();launch(8);menuState(false)
@@ -1394,7 +1595,7 @@ function abyssPose(t){
  base+2*Math.PI*ramp(0,300)+angle*.24-.24*2*Math.PI*ramp(206,300)]
 }
 function update8(dt){
- const auto=dream?freeTime%944-644:-1,t=route===9?clock:auto;
+ const auto=dream?freeTime%dreamLoop-dreamCalm:-1,t=route===9?clock:auto;
  const low=windowed(t,54,102,233,269);
  const orbit=smooth(t,120,200)*Math.PI*2;
  const dust=windowed(t,192,209,221,242);
@@ -1423,6 +1624,6 @@ addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&
 
 setupWorlds();describe();blending(-1);restore(load('last',null),true);listFavorites();
 if(location.hash==='#abyss'||(!location.hash&&!load('last',null))){
- startAbyss();worldWeights.set([1,0,0,0,0]);fx.set([1,0,0,0,0,0]);sceneFade=fxFade=1;
+ startAbyss();worldWeights.set([1,0,0,0,0]);fx.fill(0);fx[0]=1;sceneFade=fxFade=1;
  entry=null;phase=fadeColor=0;updateArt(3);
 }else if(location.hash==='#ascension')ascend();else if(location.hash==='#journey')startJourney();else if(location.hash==='#dream')toggleDream();
