@@ -1,6 +1,6 @@
 # UMBRA 8.0 · Abyssal Gravity
 
-Eine interaktive Three.js-Reise durch fünf Phänomene und fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
+Eine interaktive Three.js-Reise durch neun Phänomene und fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
 
 ![Planetenrand, Planetenringe, Ozean und Eislandschaft](scenes/worlds.jpg)
 
@@ -29,6 +29,12 @@ Unter **Studio → Export** lässt sich die Darstellung für Bildschirm, 16:9, 2
 | Starfall Ocean | Silent Shore | Fünf Kaskaden mit leuchtenden Wellenringen |
 | Aurora Veil | Frozen World | Türkise und violette Schleier über dem Eis |
 | Tree of Creation | Frozen World | Pulse steigen durch Lichtwurzeln in eine verzweigte Krone |
+| Supernova | Silent Shore | Ein Stern kollabiert, Blitz und Stoßwelle beleuchten Meer und Berge, zurück bleibt ein Nebel aus Filamenten |
+| Star Eater | Deep Space | Das schwarze Loch zieht einen Stern in die Länge und verschlingt ihn als Strom |
+| Pulsar | Frozen World | Zwei Lichtkegel drehen sich und streichen einmal je Umlauf über das Tal |
+| Wormhole | Frozen World | Eine Kugel zeigt den nächsten Schauplatz, kommt näher und nimmt die Kamera mit hinein |
+
+Die vier letzten Phänomene laufen als Schleife: Supernova 70, Star Eater 80, Pulsar 9 und Wormhole 64 Sekunden. Ihre Auswahl beginnt immer am Anfang. Der Durchflug des Wormhole kommt nach 46 Sekunden und wechselt den Schauplatz. In Journey und Ascension bleibt die Kugel nur sichtbar. Beim Star Eater halten die Flüge Abstand zum schwarzen Loch, die freie Steuerung ist davon ausgenommen.
 
 **A** startet Ascension. Bei einfacher Geschwindigkeit dauert der Aufstieg 180 Sekunden. Für den Flug aus dem Tal bis über die Galaxie eignet sich Celestial Falls. Andere Phänomene behalten ihr eigenes Motiv. Die Steuerung im Labor gilt auch in Dream. Die Grafikstufe skaliert Faser- und Partikelzahlen, Cinematic verwendet die eingestellten Höchstwerte.
 
@@ -46,7 +52,7 @@ Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen geh
 | 12:00 | Scheibendurchflug |
 | 14:00 | Heimkehr zum Ozean |
 
-Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Auf fünf Lichtphänomene folgen die Ringe und der freie Weltraum. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 10:44 beginnt Into the Abyss mit Molten Gold. Nach 15:44 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
+Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Elf Kapitel zeigen alle Phänomene, die Ringe und den freien Weltraum. Im Kapitel des Wormhole wechselt der Schauplatz beim Durchflug. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 16:52 beginnt Into the Abyss mit Molten Gold. Nach 21:52 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
 
 ## Entwicklung
 
@@ -60,6 +66,8 @@ npm run build
 Der Build erzeugt `index.html` aus `main8.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds7.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
 
 `lens8.glsl` wird zweimal übersetzt. Ein Durchgang berechnet den Nebel in halber Auflösung, getrennt nach Schichten vor, zwischen und hinter den Scheibenschnitten. Der zweite setzt diese Schichten in voller Auflösung mit Scheibe, Sternen und Photonenringen zusammen. Ohne Float-Rendertargets läuft beides in einem Durchgang.
+
+`events8.glsl` zeichnet den Himmel für Supernova, Pulsar und Wormhole. `star8.glsl` zeichnet den Stern des Star Eater, `orbit8.glsl` enthält die gemeinsame Bahn von Stern und Strom. Für das Wormhole wird die nächste Landschaft unter gespiegeltem Himmel ein zweites Mal gerendert, `portal8.glsl` setzt beide zusammen.
 
 Landschaften werden in HDR gerendert. Danach folgen in `main8.js` Bloom, Tonwerte und Kantenglättung, zuletzt der Bildstil aus `art8.glsl`. Der Alphakanal von `worlds7.glsl` enthält die Abdeckung durch die Landschaft. Weiche Schatten im Tal berechnet nur die Stufe Cinematic.
 

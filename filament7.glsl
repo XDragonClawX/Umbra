@@ -1,5 +1,6 @@
-uniform float time,streamClock,streamWidth,branching,flowNoise,glowPower,powerScale,yaw,skyHeight,fx[6],travelSign;
-uniform float zoom,tilt,bank,galaxyTilt,worlds[5];
+uniform float time,streamClock,streamWidth,branching,flowNoise,glowPower,powerScale,yaw,skyHeight,fx[10],travelSign;
+uniform float zoom,tilt,bank,pan,lift,galaxyTilt,worlds[5];
+//ORBIT
 uniform vec2 res,beacon;
 uniform vec4 ascent;
 uniform int effect;
@@ -57,6 +58,12 @@ vec3 fallPath(float u,float space,float sway){
  p.x+=spread.x+sway*(1.+space)*smoothstep(0.,.4,s)+(.24*(1.-near)-.06*channel*branching)*s*(1.-s);
  return vec3(p,spread.y);
 }
+// Star Eater: strands leave the star, spread along the orbit and settle into the disc.
+vec3 tidalPath(float u){
+ float swing=seeds.x*6.283+7.*u+streamClock*.35;
+ float spread=sqrt(seeds.z)*streamWidth*(.07+1.75*(1.-u)*smoothstep(0.,.3,1.-u))*(.55+.45*u+.3*branching*(1.-u));
+ return orbitPoint(u,spread*vec2(cos(swing),.42*sin(swing))+flowNoise*.05*vec2(sin(u*31.+time),cos(u*23.-time)*.5)*(1.-u));
+}
 void main(){
  float id=seeds.x,phase=seeds.y,hue=seeds.z,group=seeds.w;
  float t=streamClock;
@@ -107,6 +114,9 @@ void main(){
   top+=.24+.09*sin(a);
   col=mix(vec3(.012,1.,.64),vec3(.38,.115,1.),smoothstep(.08,.88,u+.29*sin(a)));
   signal=(.42+.5*sq(sin(3.8*a)))*2.1;
+ }else if(effect==7){
+  col=mix(vec3(1.,.40,.10),vec3(.12,.44,1.),smoothstep(.12,.66,u+.4*(phase-.5)));
+  signal=tide.z*(.05+1.9*pow(hash(id*7.+hue),9.))*(1.+1.1*(1.-u));
  }else{
   float a=angle+u*12.+.31*time;
   offset=vec2(cos(a),sin(a))*(.005+.006*hue)*streamWidth;
@@ -138,8 +148,19 @@ void main(){
  float envelope=smoothstep(.0,.08,u)*(1.-smoothstep(.78,1.,u));
  // The core's own glow covers the start of the falls.
  if(effect==1)envelope=smoothstep(.0,.08,u)*(1.-smoothstep(.86,1.,u))*mix(1.,.6,smoothstep(.5,.85,u));
+ if(effect==7)envelope=smoothstep(1.-tide.x,1.08-tide.x,u)*(1.-smoothstep(tide.y-.12,tide.y,u))*smoothstep(0.,.16,u)*(.45+.55*u);
  if(effect==5)envelope=smoothstep(0.,.04,u)*(1.-smoothstep(.9,1.,u));
  if(effect==4)envelope=smoothstep(.0,.09,u)*(1.-smoothstep(.1,1.,u));
+ vec2 heading=vec2(0.);
+ if(effect==7){
+  float step=u<.99?.006:-.006,scale=viewScale(res);
+  vec2 here=holeView(tidalPath(u));
+  heading=(holeView(tidalPath(u+step))-here)*sign(step);
+  ndc=2.*here*scale/res;depth=1.;
+  visible=fx[7]*(1.-smoothstep(0.,.04,invDistance));
+  // Fades with the envelope: hidden vertices must stay in place, or they drag lines across the view.
+  envelope*=unshadowed(tidalPath(u));
+ }
  float wave=exp(-sq((pulse-.52)*10.));
  along=u;
  #ifdef MOTES
@@ -148,11 +169,12 @@ void main(){
  #else
  float thickness=(.55+.45*phase)*max(1.,res.y/860.);
  vec2 side=vec2(1.,0.);
+ if(effect==7)side=vec2(heading.y,-heading.x)/max(length(heading),1e-6);
  if(effect==1){
   // These strands also run sideways, so widen them across their own direction.
   float step=u<.99?.006:-.006;
   vec3 next=fallPath(u+step,space,sway);
-  vec2 heading=((next.xy-dolly)/max(.018,1.+next.z-ascent.x)-p)*sign(step);
+  heading=((next.xy-dolly)/max(.018,1.+next.z-ascent.x)-p)*sign(step);
   side=vec2(heading.y,-heading.x)/max(length(heading),1e-6);
  }
  ndc+=side*position.x*thickness/res/max(depth,.18);

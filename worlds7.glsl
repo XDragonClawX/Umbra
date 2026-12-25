@@ -6,7 +6,9 @@ uniform float time,tilt,yaw,pan,lift,bank,worlds[5],journeyLift,colorMix,contras
 uniform vec3 lowTone,midTone,highTone;
 uniform vec2 res,beacon;
 uniform vec4 ascent;
-uniform float fx[6],groundLight,glowPower,branching,streamClock;
+uniform vec3 novaLight,beam;
+uniform vec2 eventPos;
+uniform float fx[10],groundLight,glowPower,branching,streamClock;
 uniform int tier;
 uniform float whole;
 // Share of the pixel covered by the landscape: 1 for solid ground, at most .9 for
@@ -68,6 +70,9 @@ vec3 horizon(vec2 p,vec3 bg){
  col+=vec3(1.,.52,.11)*lights*2.*(1.-billow);
  float storm=pow(max(0.,sin(time*2.1+q.x*18.)),48.)*smoothstep(.65,.84,warp);
  col+=vec3(.55,.72,1.)*storm*billow;
+ // A supernova behind the limb brings a second, sudden day.
+ col+=novaLight*(vec3(.05,.09,.16)+.5*mix(vec3(.05,.10,.17),vec3(.6,.7,.8),billow))*(exp(height*3.2)*1.1+.12);
+ halo+=novaLight*vec3(.35,.6,1.)*exp(-abs(height)*22.)*.5*exp(-sq((p.x-eventPos.x)*1.6));
  return grade(col+halo+.12*air*exp(height*6.));
 }
 vec3 rings(vec2 p,vec3 bg){
@@ -92,7 +97,7 @@ vec3 rings(vec2 p,vec3 bg){
   gas+=.23*smoothstep(.55,.77,cloud);
   float lighting=dot(norm,normalize(vec3(.84,.39,-.25)));
   float shadow=smoothstep(.13,.25,abs(v.y/R)+.04*norm.z);
-  gas*=.034+pow(sat(lighting),.74)*(.41+.59*shadow);
+  gas*=.034+pow(sat(lighting),.74)*(.41+.59*shadow)+novaLight*.55*sat(.35+dot(norm,normalize(vec3(eventPos-center,.05)))*.8);
   col=grade(gas);
  }
  col+=grade(vec3(.99,.62,.34)*pow(sat(.48+v.x/R),2.)*(.66*exp(-abs(d-1.)*95.)+.19*exp(-abs(d-1.)*18.)));
@@ -105,7 +110,7 @@ vec3 rings(vec2 p,vec3 bg){
   vec3 hue=mix(vec3(.31,.58,.86),vec3(1.,.75,.46),smoothstep(.36,.64,band));
   float flecks=pow(grain,9.)*1.52+pow(n(vec2(radius*94.,arc*124.)),14.)*1.2;
   alpha*=smoothstep(.14,.66,band);
-  col=mix(col,grade(hue*(.14+band*1.03+grain*.14+flecks)),alpha);
+  col=mix(col,grade(hue*(.14+band*1.03+grain*.14+flecks)*(1.+novaLight*.17)),alpha);
   cover=max(cover,.9*alpha);
  }
  // Drifting ice in successively nearer strata, with separate parallax.
@@ -132,7 +137,7 @@ vec3 shore(vec2 p,vec3 bg){
  float coastHeight=coast(p,.07*sin(yaw))*smoothstep(.09,.72,abs(p.x))-.012;
  if(y>=0.){
   cover=1.-smoothstep(coastHeight-.002,coastHeight+.002,y);
-  vec3 col=mix(bg,vec3(.024,.043,.074),cover);
+  vec3 col=mix(bg,vec3(.024,.043,.074)*(1.+novaLight*2.),cover);
   return col+grade(vec3(.43,.29,.2)*horizonGlow*(.56+.6*fb(p*9.+time*.044)));
  }
  cover=.9;
@@ -169,7 +174,7 @@ vec3 shore(vec2 p,vec3 bg){
  vec3 col=rings*vec3(.03,.34,.57)+reflected*(.22+.71*fresnel)*vec3(.94,.92,1.);
  float wake=fb(pos*2.+time*.13);
  float plankton=smoothstep(.55,.86,wake+elev*1.98)*smoothstep(.02,.25,-y);
- col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow);
+ col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow*(1.-.6*(fx[6]+fx[8]))+novaLight*(vec3(.02,.06,.09)+.16*pow(sat(normal.z*-1.6+.32),2.)*exp(-sq((p.x-eventPos.x)*2.2))));
  return col;
 }
 // Hardware filtering resolves 1/256 texel, coarser than the step used for the
@@ -223,8 +228,10 @@ vec3 frozen(vec2 p,vec3 bg){
   if(t>35.||point.y>4.5)break;
   prev=t;t+=.032+t*.031;
  }
+ float night=1.-.52*fx[6]-.72*fx[8]-.35*fx[9];
  vec3 haze=vec3(.245,.39,.54)+vec3(.46,.22,.07)*exp(-abs(p.x)*4.);
  haze=mix(haze,vec3(.32,.147,.097)+vec3(.65,.39,.17)*exp(-abs(p.x-beacon.x)*6.),rock);
+ haze=haze*night+novaLight*vec3(.10,.13,.18);
  vec3 col=bg+grade(haze*.65*exp(-abs(p.y+.06)*7.));
  cover=hit?1.:.9*(1.-smoothstep(0.,.02,ray.y));
  if(!hit)col=mix(col,grade(haze*(.83-.64*fx[5])),(1.-.94*fx[5])*(1.-smoothstep(.0,.065,ray.y)));
@@ -245,6 +252,23 @@ vec3 frozen(vec2 p,vec3 bg){
   vec3 albedo=mix(vec3(.028,.104,.18),vec3(.56,.82,.99),snow);
   albedo+=vec3(.01,.32,.49)*exp(-85.*vein);
   vec3 ice=albedo*(vec3(.19,.28,.46)+vec3(1.,.71,.42)*light)*(.53+.63*fb(v.xz*19.));
+ ice*=night;
+  if(dot(novaLight,vec3(1.))>.002){
+   vec3 toward=normalize(vec3(eventPos.x*1.4,.62,.8));
+   float open=tier==2?iceShadow(v,toward,t):1.;
+   ice+=albedo*novaLight*(.10+.95*open*sat(.12+dot(normal,toward)));
+  }
+  if(fx[8]>.001){
+   // Where the turning beam of the pulsar meets the ground.
+   vec3 away=26.*vec3(eventPos.x,eventPos.y+.087,1.);
+   away.xz=rot(.10*sin(time*.1))*away.xz;
+   vec3 aim=beam;aim.xz=rot(.10*sin(time*.1))*aim.xz;
+   vec3 toward=normalize(away-ray*t);
+   float spot=exp(15.*(dot(toward,aim)-1.))+exp(15.*(-dot(toward,aim)-1.));
+   float open=tier==2&&spot>.02?iceShadow(v,normalize(toward+vec3(0.,.25,0.)),t):1.;
+   ice+=fx[8]*glowPower*groundLight*albedo*vec3(.55,.8,1.)*(.05+spot*3.4*(.10+open*sat(.30+dot(normal,normalize(toward+vec3(0.,.5,0.))))));
+   haze+=fx[8]*vec3(.10,.17,.27)*spot;
+  }
   if(v.y<.14)ice=mix(ice,vec3(.019,.15,.23)+.41*sky(vec2(st.x+.055*normal.x,.79-st.y+.028*normal.z)),.67);
   vec3 cliff=vec3(.16,.095,.086)*(.2+light*2.)*(.25+fb(v.xz*26.));
   cliff+=vec3(.7,.32,.11)*pow(sat(dot(normal,normalize(vec3(-v.x,.32,2.)))),4.)*groundLight*glowPower;
