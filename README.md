@@ -24,7 +24,7 @@ Unter **Studio → Export** lässt sich die Darstellung für Bildschirm, 16:9, 2
 
 | Phänomen | Startszene | Bewegung |
 |---|---|---|
-| Celestial Falls | Frozen World | Goldene Lichtströme im Felsental |
+| Celestial Falls | Frozen World | Goldene Ströme lösen sich aus dem Galaxienkern und stürzen ins Felsental |
 | Reverse Gravity | Last Horizon | Materie steigt zum schwarzen Loch auf |
 | Starfall Ocean | Silent Shore | Fünf Kaskaden mit leuchtenden Wellenringen |
 | Aurora Veil | Frozen World | Türkise und violette Schleier über dem Eis |

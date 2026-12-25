@@ -5839,122 +5839,169 @@ void main(){\r
  col=mix(col,gold*.61+violet*.52,clamp(crossing*1.55,0.,1.));\r
  gl_FragColor=vec4(col,skyMix);\r
 }\r
-`;var Sf=`uniform float time,streamClock,streamWidth,branching,flowNoise,glowPower,powerScale,yaw,skyHeight,fx[6],travelSign;\r
-uniform vec2 res,beacon;\r
-uniform vec4 ascent;\r
-uniform int effect;\r
-attribute vec4 seeds;\r
-varying vec3 radiance;\r
-varying float along;\r
-float hash(float n){return fract(sin(n*43.53+6.84)*4375.21);}\r
-float sq(float a){return a*a;}\r
-vec2 forkPath(float u,float id){\r
- float r=max(0.,(u-.26)*1.36);\r
- float node=0.;\r
- vec2 tree=vec2(0.);\r
- for(int j=0;j<6;j++){\r
-  float i=float(j);\r
-  node=2.*node+mod(floor(id/exp2(5.-i)),2.);\r
-  float start=.112*i;\r
-  float theta=6.28318*hash(node+i*193.);\r
-  vec2 dir=vec2(cos(theta),sin(theta));\r
-  if(j==0)dir.x=node<.5?-1.:1.;\r
-  tree+=dir*max(0.,r-start)*(.215-.024*i);\r
- }\r
- return tree;\r
-}\r
-void main(){\r
- float id=seeds.x,phase=seeds.y,hue=seeds.z,group=seeds.w;\r
- float t=streamClock;\r
- float speed=.20+.105*hue;\r
- #ifdef MOTES\r
- float u=fract(phase-t*speed*travelSign);\r
- #else\r
- float u=position.y;\r
- #endif\r
- float pulse=fract(u+t*(.22+.017*floor(group*5.))*travelSign+.23*group);\r
- float flutter=sin(6.*u+time*.37+id*6.28);\r
- float sway=flowNoise*(.011*sin(time*.45+7.*u)+.007*flutter+.004*sin(18.*u-1.4*t+group*6.28));\r
- float s=sin(3.14159*u);\r
- float radius=sqrt(hue)*streamWidth;\r
- float angle=id*6.283+time*.068+yaw*.22;\r
- vec2 dir=vec2(cos(angle),sin(angle));\r
- vec2 offset=vec2(0.);\r
- vec3 col=vec3(1.,.48+.38*hue,.24+.35*phase);\r
- float base=-.128;\r
- float top=beacon.y;\r
- float x=beacon.x;\r
- float signal=1.;\r
- if(effect==1){\r
-  float channel=floor(id*7.)-3.;\r
-  offset=.048*radius*dir*(1.25-.77*s);\r
-  offset.x+=.036*channel*branching*(1.-.6*s)+.084*s+sway;\r
-  col=mix(vec3(1.,.28,.19),vec3(1.,.87,.59),phase);\r
- }else if(effect==2){\r
-  float a=angle+u*u*5.8+t*.56;\r
-  if(phase>.27){\r
-   a=floor(id*4.)*1.571+.24*id+9.4*u*u-t*.75;\r
-   radius=streamWidth*(.68+.19*hue);\r
-  }\r
-  signal=2.65;\r
-  float r=(.026+.33*pow(1.-u,1.8))*radius;\r
-  offset=r*vec2(cos(a),sin(a))+sway*vec2(1.,.36);\r
-  offset.x+=branching*.048*s*sin(floor(id*4.)+5.*u+t*.6);\r
-  col=mix(vec3(1.,.17,.036),vec3(1.,.81,.32),u);\r
- }else if(effect==3){\r
-  float channel=floor(id*5.)-2.;\r
-  offset=dir*.038*radius*(.54+.7*u);\r
-  offset.x+=channel*.115*branching*(1.-.64*u)+.04*s+sway*.8;\r
-  col=mix(vec3(.033,.58,1.),vec3(.35,1.,.83),phase);\r
- }else if(effect==4){\r
-  float ribbon=floor(hue*3.);\r
-  float a=id*9.+time*.22+1.9*ribbon;\r
-  offset.x=(id-.5)*1.55*streamWidth+.065*sin(a+u*1.95)+.025*flowNoise*sin(2.4*a+u*4.);\r
-  offset.y=.21*cos(a)+.11*ribbon;\r
-  base+=.086+.043*sin(a*1.7)+.032*sin(a*3.1)*branching;\r
-  top+=.24+.09*sin(a);\r
-  col=mix(vec3(.012,1.,.64),vec3(.38,.115,1.),smoothstep(.08,.88,u+.29*sin(a)));\r
-  signal=(.42+.5*sq(sin(3.8*a)))*2.1;\r
- }else{\r
-  float a=angle+u*12.+.31*time;\r
-  offset=vec2(cos(a),sin(a))*(.005+.006*hue)*streamWidth;\r
-  offset+=forkPath((u-.24)*1.316,floor(group*64.))*branching*streamWidth*vec2(1.34,.42);\r
-  offset+=forkPath(1.-u*2.22,floor(group*64.))*.86*branching;\r
-  offset.x+=.38*sway+.009*sin(9.*u);\r
-  signal=.37+1.38*pow(.5+.5*sin(u*22.+t*3.*travelSign),9.);\r
-  base=-.158;\r
-  col=mix(vec3(1.,.46,.096),vec3(.35,1.,.68),smoothstep(.32,.93,u+phase*.21));\r
- }\r
- float z=offset.y;\r
- float y=mix(base,top,u);\r
- #ifdef MOTES\r
- float drift=sin(phase*512.+t*.73);\r
- offset.x+=(effect==2?.09:.042)*drift*(.4+phase)*flowNoise;\r
- z+=.084*sin(id*77.+t*.32);\r
- y+=.016*flutter;\r
- #endif\r
- // Perspective dolly through the strands, then a vertical tracking shot.\r
- float depth=1.+z-ascent.x;\r
- vec2 p=vec2(x+offset.x-ascent.x*(x+.076*fx[1]+.018*sin(time*.15)),y-ascent.y);\r
- p/=max(.018,depth);\r
- vec2 ndc=2.*p*vec2(res.y/res.x,1.);\r
- float visible=fx[effect]*smoothstep(.014,.081,depth)*(1.-ascent.z);\r
- float envelope=smoothstep(.0,.08,u)*(1.-smoothstep(.78,1.,u));\r
- if(effect==5)envelope=smoothstep(0.,.04,u)*(1.-smoothstep(.9,1.,u));\r
- if(effect==4)envelope=smoothstep(.0,.09,u)*(1.-smoothstep(.1,1.,u));\r
- float wave=exp(-sq((pulse-.52)*10.));\r
- along=u;\r
- #ifdef MOTES\r
- gl_PointSize=clamp((.9+3.6*pow(hue,5.))*res.y/570./max(.09,depth),1.2,12.);\r
- radiance=col*visible*envelope*glowPower*(.16+1.84*pow(phase,6.))*(.3+wave)*powerScale;\r
- #else\r
- float thickness=(.55+.45*phase)*max(1.,res.y/860.);\r
- ndc.x+=position.x*thickness/res.x/max(depth,.18);\r
- radiance=col*visible*envelope*glowPower*signal*powerScale*(.28+wave*1.73+.3*sq(sin(id*413.)))*(.57+.43*flutter*flutter);\r
- #endif\r
- gl_Position=vec4(ndc,0.,1.);\r
- if(visible<.00001)gl_Position=vec4(3.,3.,1.,1.);\r
-}\r
+`;var Sf=`uniform float time,streamClock,streamWidth,branching,flowNoise,glowPower,powerScale,yaw,skyHeight,fx[6],travelSign;
+uniform float zoom,tilt,bank,galaxyTilt,worlds[5];
+uniform vec2 res,beacon;
+uniform vec4 ascent;
+uniform int effect;
+attribute vec4 seeds;
+varying vec3 radiance;
+varying float along;
+float hash(float n){return fract(sin(n*43.53+6.84)*4375.21);}
+float sq(float a){return a*a;}
+vec2 forkPath(float u,float id){
+ float r=max(0.,(u-.26)*1.36);
+ float node=0.;
+ vec2 tree=vec2(0.);
+ for(int j=0;j<6;j++){
+  float i=float(j);
+  node=2.*node+mod(floor(id/exp2(5.-i)),2.);
+  float start=.112*i;
+  float theta=6.28318*hash(node+i*193.);
+  vec2 dir=vec2(cos(theta),sin(theta));
+  if(j==0)dir.x=node<.5?-1.:1.;
+  tree+=dir*max(0.,r-start)*(.215-.024*i);
+ }
+ return tree;
+}
+// A point on the galactic disc, relative to its core. Tilt, size and winding match galaxy7.glsl.
+vec2 armPoint(float r,float rim,float exit){
+ float a=exit-2.55*log((r+.14)/(rim+.14));
+ float tip=galaxyTilt*.017453+.19*bank+.055*sin(yaw);
+ float incline=mix(.245+.12*abs(sin(tilt)),.82,ascent.z);
+ vec2 p=vec2(cos(a),sin(a)*incline)*r*(.47+.086*zoom)*(1.+ascent.x*1.1-.27*ascent.z);
+ return vec2(cos(tip)*p.x-sin(tip)*p.y,sin(tip)*p.x+cos(tip)*p.y);
+}
+// Celestial Falls leaves the core along a spiral arm, reaches the rim and drops from there.
+// Without a landscape to land on, the stream falls out of the picture.
+vec3 fallPath(float u,float space,float sway){
+ float id=seeds.x,hue=seeds.z,channel=floor(id*7.)-3.;
+ float near=max(.05,1.-ascent.x),base=mix(-.128,-.8,space),lip=mix(.6,.72,space);
+ float rim=.43+.09*(hue-.5)*streamWidth;
+ float exit=-1.+.115*channel*branching+.15*(seeds.y-.5)*streamWidth;
+ if(u>lip){
+  float g=(u-lip)/(1.-lip);
+  return vec3(beacon+near*armPoint(mix(rim,.02,g),rim,exit),0.);
+ }
+ float s=1.-u/lip,s2=s*s,s3=s2*s;
+ vec2 start=armPoint(rim,rim,exit);
+ vec2 leave=(start-armPoint(rim-.01,rim,exit))*100.*(rim-.02)*lip/(1.-lip);
+ start=beacon+near*start;leave*=near;
+ // A long drop needs a wide bend at the rim.
+ leave*=max(1.,.6*(start.y-base)/max(length(leave),1e-4));
+ vec2 end=vec2(beacon.x+(.034+.02*space)*channel*branching,base);
+ vec2 arrive=vec2(-.2,-1.15*(start.y-base));
+ vec2 p=(2.*s3-3.*s2+1.)*start+(s3-2.*s2+s)*leave+(3.*s2-2.*s3)*end+(s3-s2)*arrive;
+ float angle=id*6.283+time*.068+yaw*.22;
+ vec2 spread=.048*sqrt(hue)*streamWidth*(.48*smoothstep(0.,.5,s)+.77*s3)*vec2(cos(angle),sin(angle));
+ // The camera dollies through the middle of the falls.
+ p.x+=spread.x+sway*(1.+space)*smoothstep(0.,.4,s)+(.24*(1.-near)-.06*channel*branching)*s*(1.-s);
+ return vec3(p,spread.y);
+}
+void main(){
+ float id=seeds.x,phase=seeds.y,hue=seeds.z,group=seeds.w;
+ float t=streamClock;
+ float speed=.20+.105*hue;
+ #ifdef MOTES
+ float u=fract(phase-t*speed*travelSign);
+ #else
+ float u=position.y;
+ #endif
+ float pulse=fract(u+t*(.22+.017*floor(group*5.))*travelSign+.23*group);
+ float flutter=sin(6.*u+time*.37+id*6.28);
+ float sway=flowNoise*(.011*sin(time*.45+7.*u)+.007*flutter+.004*sin(18.*u-1.4*t+group*6.28));
+ float s=sin(3.14159*u);
+ float radius=sqrt(hue)*streamWidth;
+ float angle=id*6.283+time*.068+yaw*.22;
+ vec2 dir=vec2(cos(angle),sin(angle));
+ vec2 offset=vec2(0.);
+ vec3 col=vec3(1.,.48+.38*hue,.24+.35*phase);
+ float base=-.128;
+ float top=beacon.y;
+ float x=beacon.x;
+ float signal=1.;
+ float space=smoothstep(.35,1.,worlds[0]+worlds[2]);
+ if(effect==1){
+  col=mix(vec3(1.,.28,.19),vec3(1.,.87,.59),phase);
+ }else if(effect==2){
+  float a=angle+u*u*5.8+t*.56;
+  if(phase>.27){
+   a=floor(id*4.)*1.571+.24*id+9.4*u*u-t*.75;
+   radius=streamWidth*(.68+.19*hue);
+  }
+  signal=2.65;
+  float r=(.026+.33*pow(1.-u,1.8))*radius;
+  offset=r*vec2(cos(a),sin(a))+sway*vec2(1.,.36);
+  offset.x+=branching*.048*s*sin(floor(id*4.)+5.*u+t*.6);
+  col=mix(vec3(1.,.17,.036),vec3(1.,.81,.32),u);
+ }else if(effect==3){
+  float channel=floor(id*5.)-2.;
+  offset=dir*.038*radius*(.54+.7*u);
+  offset.x+=channel*.115*branching*(1.-.64*u)+.04*s+sway*.8;
+  col=mix(vec3(.033,.58,1.),vec3(.35,1.,.83),phase);
+ }else if(effect==4){
+  float ribbon=floor(hue*3.);
+  float a=id*9.+time*.22+1.9*ribbon;
+  offset.x=(id-.5)*1.55*streamWidth+.065*sin(a+u*1.95)+.025*flowNoise*sin(2.4*a+u*4.);
+  offset.y=.21*cos(a)+.11*ribbon;
+  base+=.086+.043*sin(a*1.7)+.032*sin(a*3.1)*branching;
+  top+=.24+.09*sin(a);
+  col=mix(vec3(.012,1.,.64),vec3(.38,.115,1.),smoothstep(.08,.88,u+.29*sin(a)));
+  signal=(.42+.5*sq(sin(3.8*a)))*2.1;
+ }else{
+  float a=angle+u*12.+.31*time;
+  offset=vec2(cos(a),sin(a))*(.005+.006*hue)*streamWidth;
+  offset+=forkPath((u-.24)*1.316,floor(group*64.))*branching*streamWidth*vec2(1.34,.42);
+  offset+=forkPath(1.-u*2.22,floor(group*64.))*.86*branching;
+  offset.x+=.38*sway+.009*sin(9.*u);
+  signal=.37+1.38*pow(.5+.5*sin(u*22.+t*3.*travelSign),9.);
+  base=-.158;
+  col=mix(vec3(1.,.46,.096),vec3(.35,1.,.68),smoothstep(.32,.93,u+phase*.21));
+ }
+ float z=offset.y;
+ float y=mix(base,top,u);
+ if(effect==1){
+  vec3 at=fallPath(u,space,sway);
+  offset.x=at.x-x;y=at.y;z=at.z;
+ }
+ #ifdef MOTES
+ float drift=sin(phase*512.+t*.73);
+ offset.x+=(effect==2?.09:.042)*drift*(.4+phase)*flowNoise;
+ z+=.084*sin(id*77.+t*.32);
+ y+=.016*flutter;
+ #endif
+ // Perspective dolly through the strands, then a vertical tracking shot.
+ float depth=1.+z-ascent.x;
+ vec2 dolly=vec2(ascent.x*(x+.076*fx[1]+.018*sin(time*.15)),ascent.y);
+ vec2 p=(vec2(x+offset.x,y)-dolly)/max(.018,depth);
+ vec2 ndc=2.*p*vec2(res.y/res.x,1.);
+ float visible=fx[effect]*smoothstep(.014,.081,depth)*(1.-ascent.z);
+ float envelope=smoothstep(.0,.08,u)*(1.-smoothstep(.78,1.,u));
+ // The core's own glow covers the start of the falls.
+ if(effect==1)envelope=smoothstep(.0,.08,u)*(1.-smoothstep(.86,1.,u))*mix(1.,.6,smoothstep(.5,.85,u));
+ if(effect==5)envelope=smoothstep(0.,.04,u)*(1.-smoothstep(.9,1.,u));
+ if(effect==4)envelope=smoothstep(.0,.09,u)*(1.-smoothstep(.1,1.,u));
+ float wave=exp(-sq((pulse-.52)*10.));
+ along=u;
+ #ifdef MOTES
+ gl_PointSize=clamp((.9+3.6*pow(hue,5.))*res.y/570./max(.09,depth),1.2,12.);
+ radiance=col*visible*envelope*glowPower*(.16+1.84*pow(phase,6.))*(.3+wave)*powerScale;
+ #else
+ float thickness=(.55+.45*phase)*max(1.,res.y/860.);
+ vec2 side=vec2(1.,0.);
+ if(effect==1){
+  // These strands also run sideways, so widen them across their own direction.
+  float step=u<.99?.006:-.006;
+  vec3 next=fallPath(u+step,space,sway);
+  vec2 heading=((next.xy-dolly)/max(.018,1.+next.z-ascent.x)-p)*sign(step);
+  side=vec2(heading.y,-heading.x)/max(length(heading),1e-6);
+ }
+ ndc+=side*position.x*thickness/res/max(depth,.18);
+ radiance=col*visible*envelope*glowPower*signal*powerScale*(.28+wave*1.73+.3*sq(sin(id*413.)))*(.57+.43*flutter*flutter);
+ #endif
+ gl_Position=vec4(ndc,0.,1.);
+ if(visible<.00001)gl_Position=vec4(3.,3.,1.,1.);
+}
 `;var _=i=>document.querySelector(i),wt=_("canvas"),st=new Ml({canvas:wt,antialias:!1}),Sh=new Ht(new Oi(2,2)),Ki=new cs(-1,1,1,-1,0,2);Sh.frustumCulled=!1;function Uf(i,e,t,n,s,r=!1){let a=new os(i,e,t,n,s);return a.magFilter=a.minFilter=Nt,r&&(a.wrapS=a.wrapT=as,a.generateMipmaps=!0,a.minFilter=Ai),a.needsUpdate=!0,a}var Fn=4096,vi=12/511,bh=Math.floor(Math.PI/vi)+2,Nl=Math.sqrt(6.75),ji=new Float32Array(Fn*bh),wl=i=>1.5*i*i-i;for(let i=0;i<Fn;i++){let e=i/(Fn-1)*2-1,t=Nl+e*Math.abs(e)*(e<0?Nl:48),n=0,s=1/Math.max(1e-5,t);for(let r=0;r<bh;r++){ji[i+Fn*r]=n;let a=wl(n),o=s+vi*a/2,l=wl(n+vi*s/2),c=s+vi*l/2,h=wl(n+vi*o/2),f=s+vi*h,u=wl(n+vi*c);if(n+=vi*(s+2*o+2*c+f)/6,s+=vi*(a+2*l+2*h+u)/6,n<0)break;if(n>1){for(let A=r+1;A<bh;A++)ji[i+Fn*A]=1;break}}}var bf=713,bt=()=>(bf=Math.imul(bf,1664525)+1013904223>>>0)/4294967296,xv=Uf(Uint8Array.from({length:512**2},()=>bt()*256),512,512,fs,Ot,!0),na=new Uint8Array(4096*2048*4);for(let i=0;i<21e5;i++){let e=bt()*4096|0,t=Math.acos(2*bt()-1)/Math.PI*2048|0,n=bt()**12,s=bt();for(let r=-1;r<=1;r++)for(let a=-1;a<=1;a++){let o=((e+r+4096)%4096+(t+a)*4096)*4,l=(2+250*n)*Math.exp(-(r*r+a*a)/(.21+.28*n));i>145e3&&(l*=.022),!(l<na[o])&&(na[o]=l*(.55+.45*s),na[o+1]=l*.8,na[o+2]=l*(1-.5*s))}}var vv=Uf(na,4096,2048,gn,Ot,!0),ph=1173,Ji=new zs(Uint8Array.from({length:96**3},()=>(ph=Math.imul(ph,1664525)+1013904223>>>0,ph>>>24)),96,96,96);Ji.format=fs;Ji.minFilter=Ji.magFilter=Nt;Ji.wrapS=Ji.wrapT=Ji.wrapR=as;Ji.needsUpdate=!0;var z={},wh={invDistance:0,immersion:0,turbulence:Ji,disturbers:Array.from({length:5},()=>new $e),tier:1,jets:0,focus:0,shutter:1,dt:0,previous:null,exposure:null,sky:vv,noise:xv,time:0,tilt:.16,yaw:0,zoom:1,bank:.128,pan:0,lift:0,res:new Ge,mode:0,src:null},Wt=Array.from({length:7},(i,e)=>new vt(1,1,{depthBuffer:e===0,type:st.extensions.has("EXT_color_buffer_float")?an:Ot}));Wt.forEach((i,e)=>wh["b"+e]=i.texture);for(let i in wh)z[i]={value:wh[i]};function yn(i){return new Bt({uniforms:z,vertexShader:"varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}",fragmentShader:i})}var ra=new vt(1,1,{depthBuffer:!1}),Si=new Float32Array([1,0,0,0,0,0,0,0,0]);Object.assign(z,{plate:{value:ra.texture},styles:{value:Si},amount:{value:1},colorMix:{value:0},lowTone:{value:new O},midTone:{value:new O},highTone:{value:new O}});var wf=yn(vf),yv=yn(yf),ia=new vt(1,1,{depthBuffer:!1}),xn=new Float32Array([0,0,0,0,1]);z.universe={value:ia.texture};z.worlds={value:xn};z.journeyLift={value:0};var Tl=new vt(1,1,{depthBuffer:!1,type:Wt[0].texture.type}),sa=[4,8,16,32,64].map(()=>new vt(1,1,{depthBuffer:!1,type:Wt[0].texture.type})),Cl=[8,16,32,64].map(()=>new vt(1,1,{depthBuffer:!1,type:Wt[0].texture.type}));sa.forEach((i,e)=>z["g"+e]={value:i.texture});Cl.forEach((i,e)=>z["s"+e]={value:i.texture});z.whole={value:0};var Nf=`vec3 toLinear(vec3 c){return pow(max(c,vec3(0.)),vec3(1./.47));}
 `,Mv=yn(Nf+`varying vec2 st;uniform sampler2D src,universe;
 void main(){
