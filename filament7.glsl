@@ -1,5 +1,5 @@
 uniform float time,streamClock,streamWidth,branching,flowNoise,glowPower,powerScale,yaw,skyHeight,fx[10],travelSign;
-uniform float zoom,tilt,bank,pan,lift,galaxyTilt,worlds[5];
+uniform float zoom,tilt,bank,pan,lift,galaxyTilt,worlds[6];
 //ORBIT
 uniform vec2 res,beacon;
 uniform vec4 ascent;
@@ -86,7 +86,7 @@ void main(){
  float top=beacon.y;
  float x=beacon.x;
  float signal=1.;
- float space=smoothstep(.35,1.,worlds[0]+worlds[2]);
+ float space=smoothstep(.35,1.,worlds[0]+worlds[2]+worlds[5]);
  if(effect==1){
   col=mix(vec3(1.,.28,.19),vec3(1.,.87,.59),phase);
  }else if(effect==2){
