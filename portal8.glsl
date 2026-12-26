@@ -32,6 +32,9 @@ void main(){
   float k=sqrt(.2+R*R),x=min(rho,.9985);
   float squeeze=mix(1.,inversesqrt(1.-x*x),exp(-R*.8));
   vec2 q=eventPos*R/k+dir*k*x*squeeze;
+  // Up close the far side fills the screen. Ease its margins in, or they would show mirrored.
+  vec2 u=q/vec2(.5*res.x/res.y,.5);
+  q=mix(q,q*pow(1.+pow(abs(u),vec2(6.)),vec2(-1./6.)),smoothstep(.18,.30,R));
   float split=.006*x*x*x/(1.+4.*R);
   vec3 view=vec3(farAt(q*(1.-split)).r,farAt(q).g,farAt(q*(1.+split)).b)*portal.w;
   view*=1.-.55*smoothstep(.86,1.,x)*exp(-R*2.);

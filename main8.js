@@ -61,9 +61,12 @@ import eventSource from './events8.glsl';
 import starSource from './star8.glsl';
 import portalSource from './portal8.glsl';
 import worldSource from './worlds7.glsl';
-const landscape=mat(worldSource);
+import toneSource from './tone8.glsl';
+import giantSource from './giant8.glsl';
+import iceSource from './ice8.glsl';
+const landscape=mat(worldSource.replace('//TONE',toneSource).replace('//GIANT',giantSource));
 const skyFrame=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
-const worldWeights=new Float32Array([0,0,0,0,1]);
+const worldWeights=new Float32Array([0,0,0,0,1,0]);
 U.universe={value:skyFrame.texture};
 U.worlds={value:worldWeights};
 U.journeyLift={value:0};
@@ -139,7 +142,7 @@ void main(){
 const farSky=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
 const farPost=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
 const joined=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
-const farWeights=new Float32Array(5);
+const farWeights=new Float32Array(6);
 Object.assign(U,{farScene:{value:farPost.texture},portal:{value:new T.Vector4(0,0,1,1)},eventPos:{value:new T.Vector2(0,.2)},
  nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},eventSky:{value:0},mirrored:{value:0},
  eater:{value:new T.Vector4(0,13,0,0)},tide:{value:new T.Vector4(0,1,1,0)}});
@@ -153,11 +156,63 @@ function throughPortal(){
  farSky.setSize(x,y);farPost.setSize(Math.max(1,Math.round(x*k)),Math.max(1,Math.round(y*k)));
  draw(mirrorSky,farSky);
  farWeights.fill(0);farWeights[nextWorld[activeWorld]]=1;
- U.worlds.value=farWeights;U.universe.value=farSky.texture;draw(landscape,farPost);
+ U.worlds.value=farWeights;U.universe.value=farSky.texture;draw(landscape,farPost);drawIce(farPost,farWeights[5]);
  U.worlds.value=worldWeights;U.universe.value=skyFrame.texture
  }
  U.src.value=post.texture;draw(wormhole,joined);
  return joined
+}
+// Rings of Uranus. The view is worked out here once per frame: planet, rings and sun for the
+// landscape shader, and the pieces of ice and rock sorted from back to front.
+Object.assign(U,{giant:{value:new T.Vector3(0,0,3)},ringUp:{value:new T.Vector3(0,1,0)},giantLight:{value:new T.Vector3(-.87,.40,-.29).normalize()},
+ giantView:{value:new T.Vector4(1.2,.4,0,0)},giantFlow:{value:0}});
+const iceMax=420,iceSeeds=[];
+{let r=9241;const next=()=>(r=(Math.imul(r,1664525)+1013904223)>>>0)/4294967296;
+ for(let i=0;i<iceMax;i++)iceSeeds.push({s:next(),f:next(),k:next()+next()-1,size:next(),seed:next(),rock:next()<.36?1:0,near:i%21===0,order:0});
+ // Large pieces are spread evenly so they rarely overlap.
+ iceSeeds.filter(p=>p.near).forEach((p,i,all)=>{p.s=(i*7%all.length+.6*p.s)/all.length;p.f=(i*3%all.length+.5)/all.length})}
+function icePieces(dust){
+ const geo=new T.InstancedBufferGeometry(),n=dust?22000:iceMax;
+ geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));geo.setIndex([0,1,2,0,2,3]);
+ if(dust){const v=new Float32Array(n*4);let r=5171;for(let i=0;i<v.length;i++){r=(Math.imul(r,1664525)+1013904223)>>>0;v[i]=r/4294967296}
+  geo.setAttribute('seeds',new T.InstancedBufferAttribute(v,4))}
+ else for(const key of ['spot','trait'])geo.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage));
+ const [vertexShader,fragmentShader]=iceSource.replace('//TONE',toneSource).replace('//TONE',toneSource).split('//FRAGMENT');
+ const obj=new T.Mesh(geo,new T.ShaderMaterial({uniforms:U,vertexShader,fragmentShader,defines:dust?{DUST:1}:{},transparent:true,premultipliedAlpha:true,depthTest:false,depthWrite:false}));
+ obj.frustumCulled=false;return obj
+}
+const icePlain=icePieces(false),iceDust=icePieces(true);
+function placeGiant(){
+ const {x,y}=U.res.value,wide=smooth(x/y,.6,1.7),time=U.time.value,focal=1.2;
+ const swing=.055*Math.sin(time*.05)+.06*Math.sin(U.yaw.value),size=(.345+.055*wide)*Math.min(1.04,U.zoom.value/.8);
+ const C=U.giant.value.set(.094+.17*wide+swing,.062+.018*Math.sin(time*.037),focal).normalize().multiplyScalar(Math.sqrt(1+(focal/size)**2));
+ const height=.31+.06*Math.sin(time*.043)+.20*smooth(U.tilt.value,.1,1.3),N=U.ringUp.value;
+ const roll=.37-.10*wide+.04*Math.sin(time*.031);
+ // Tip the plane until it passes below the camera at this height and through the planet.
+ let nz=0;for(let i=0;i<4;i++){N.set(Math.sin(roll),Math.cos(roll),nz).normalize();nz-=(N.dot(C)+height)/C.z*Math.hypot(1,nz)}
+ N.set(Math.sin(roll),Math.cos(roll),nz).normalize();
+ U.giantView.value.set(focal,-N.dot(C),-.20-.36*wide+swing,.425-.03*wide);
+ U.giantFlow.value=time*.045
+}
+function drawIce(target,weight){
+ if(weight<.0001)return;
+ const C=U.giant.value,N=U.ringUp.value,h=U.giantView.value.y,L=U.giantLight.value,flow=U.giantFlow.value;
+ const F=C.clone().addScaledVector(N,h).normalize(),S=N.clone().cross(F),fit=.55+.45*smooth(U.res.value.x/U.res.value.y,.6,1.7),width=6.4*fit,X=new T.Vector3(),to=new T.Vector3();
+ const count=[190,300,iceMax][tier],list=iceSeeds.slice(0,count),{spot,trait}=icePlain.geometry.attributes;
+ for(const p of list){
+  const u=((p.s+flow/(p.near?3.6*fit:width))%1+1)%1,f=p.near?.62+.75*p.f:.75+4*p.f,k=p.near?.05+.17*Math.abs(p.k):.11*p.k;
+  X.set(0,0,0).addScaledVector(F,f).addScaledVector(S,(u-.5)*(p.near?3.6*fit:width)).addScaledVector(N,k-h);
+  to.copy(C).sub(X);
+  const far=X.length(),b=X.dot(C)/far,miss=Math.sqrt(Math.max(0,C.lengthSq()-b*b)),toward=to.dot(L);
+  p.order=X.z;p.x=X.x;p.y=X.y;p.w=p.near?.030+.035*p.size:.006+.036*p.size**4;
+  p.show=X.z<.2||to.length()<1.45||miss<1&&far>b?0:smooth(u,0,.05)*(1-smooth(u,.95,1))*(1-smooth(f,4.2,4.75));
+  p.light=toward>0&&Math.sqrt(Math.max(0,to.lengthSq()-toward*toward))<1?.16:1
+ }
+ list.sort((a,b)=>b.order-a.order);
+ list.forEach((p,i)=>{spot.setXYZW(i,p.x,p.y,p.order,p.w);trait.setXYZW(i,p.seed,p.rock,p.show,p.light)});
+ spot.needsUpdate=trait.needsUpdate=true;
+ icePlain.geometry.instanceCount=count;iceDust.geometry.instanceCount=[6000,14000,22000][tier];
+ gl.autoClear=false;gl.setRenderTarget(target);gl.render(iceDust,cam);gl.render(icePlain,cam);gl.autoClear=true
 }
 function finish(){
  const plain=U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value);
@@ -169,7 +224,7 @@ function finish(){
  if(plain||whole)draw(final,target);
  else {draw(final,plate);draw(artistic,target)}
  if(!scene)return;
- draw(landscape,post);
+ placeGiant();draw(landscape,post);drawIce(post,worldWeights[5]);
  const view=open?throughPortal():post;
  U.src.value=view.texture;draw(highlights,gleam[0]);
  draw(skylineGlow,spill[0]);
@@ -1269,8 +1324,8 @@ $('#movie').onclick=async()=>{
  recorder.start(1000);$('#recording').hidden=false;$('#quality').disabled=true;$('#movie').textContent='Stoppen und speichern';menuState(false)
  }catch(err){recordingLock=false;$('#aspect8').disabled=false;size();stream?.getTracks().forEach(t=>t.stop());recorder=null;notify('Aufnahme fehlgeschlagen · '+err.message)}
 };
-const worldNames=['Deep Space','Last Horizon','Rings of Eternity','Silent Shore','Frozen World'];
-const worldLabels=['Freier Weltraum','Planetenrand','Planetenringe','Ozean','Eislandschaft'];
+const worldNames=['Deep Space','Last Horizon','Rings of Eternity','Silent Shore','Frozen World','Rings of Uranus'];
+const worldLabels=['Freier Weltraum','Planetenrand','Planetenringe','Ozean','Eislandschaft','Eisriese'];
 const itinerary=[
  [0,3,'Silent Shore'],[150,4,'Frozen World'],[300,1,'Last Horizon'],[450,2,'Rings of Eternity'],
  [600,0,'Anflug'],[720,0,'Scheibendurchflug'],[840,3,'Heimkehr']
@@ -1299,7 +1354,7 @@ function timedWorld(prev,next,mix){
 // 3 Starfall Ocean, 5 Tree of Creation
 const hiddenFx=[3,5];
 // Each Dream chapter pairs a landscape and a phenomenon, with a shared dissolve.
-const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[4,4],[0,7],[4,5],[4,8],[2,0],[3,9],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
+const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[4,4],[0,7],[4,5],[4,8],[2,0],[3,9],[5,0],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
 const dreamCalm=92*dreamChapters.length,dreamLoop=dreamCalm+300;
 function dreamPair(channel,initial){
  const age=freeTime%dreamLoop;
@@ -1345,7 +1400,7 @@ function renderWorld(dt,beat){
  const z=U.zoom.value,l=U.lift.value,p=U.pan.value;
  U.zoom.value=z*(1-cover)+cover*(.8+.26*(z-.8));
  U.lift.value=l*(1-.75*cover)+.132*cover;
- U.pan.value=p*(1-.65*cover)+.105*worldWeights[2];
+ U.pan.value=p*(1-.65*cover)+.105*worldWeights[2]-.2*worldWeights[5];
  update8(dt);updatePhenomena(dt);
  canvas.style.opacity=route===8?String(.025+.975*smooth(clock,0,1.3)*(1-smooth(clock,178,180))):'1';
  const amount=U.amount.value;
@@ -1370,7 +1425,12 @@ function setupWorlds(){
   const pic=document.createElement('img');pic.alt='';pic.src=worldImages[i];
   const label=document.createElement('strong');label.textContent=name;
   const note=document.createElement('small');note.textContent=worldLabels[i];
-  card.append(pic,label,note);card.onclick=()=>{pickWorld(i);menuState(false)};
+  card.append(pic,label,note);card.onclick=()=>{
+   pickWorld(i);
+   // The ice giant comes with its sun and in its own blue, not in the gold of the opening flight.
+   if(i===5&&$('#pairWorld').checked){pickFx(0);if(paletteIndex===8)palette(0)}
+   menuState(false)
+  };
   $('#worldCards').append(card)
  });
  itinerary.forEach(([start,,name],i)=>$('#journeyPart').add(new Option(ts(start)+' · '+name,i)));
@@ -1437,7 +1497,9 @@ function particles7(motes){
 const filaments=particles7(false),motes7=particles7(true);
 function drawPhenomena(){
  const mix=U.skyMix.value,event=U.eventSky.value,hole=fx[0]+fx[2]+fx[7],flare=fx[7]*U.tide.value.w;
- if(mix<.99999&&hole>.00001){
+ // The sun of the ice giant stands where the black hole would be.
+ const covered=fx[0]>.99999&&worldWeights[5]>.99999;
+ if(mix<.99999&&hole>.00001&&!covered){
   // A swallowed star makes the disc and the photon rings flare up.
   const calm=[U.matter.value,U.crown.value,U.rays.value];
   U.matter.value*=1+.55*flare;U.crown.value*=1+.9*flare;U.rays.value*=1+1.6*flare;
@@ -1466,10 +1528,10 @@ function drawPhenomena(){
 }
 // Events run on their own clocks. Each repeats after a quiet end.
 const eventAge=new Float32Array(10),cycles={nova:70,eater:80,pulsar:9,portal:64},crossingAt=46;
-const nextWorld=[4,2,0,1,3];
+const nextWorld=[4,2,0,5,3,1];
 let starView=0,lastYaw=0,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
-function beyond(world,times){for(let i=0;i<times%5;i++)world=nextWorld[world];return world}
+function beyond(world,times){for(let i=0;i<times%6;i++)world=nextWorld[world];return world}
 function updateEvents(dt){
  if(dream){
   const [prev,next,,age]=dreamPair(1,selectedFx);
@@ -1628,6 +1690,6 @@ addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&
 
 setupWorlds();describe();blending(-1);restore(load('last',null),true);listFavorites();
 if(location.hash==='#abyss'||(!location.hash&&!load('last',null))){
- startAbyss();worldWeights.set([1,0,0,0,0]);fx.fill(0);fx[0]=1;sceneFade=fxFade=1;
+ startAbyss();worldWeights.fill(0);worldWeights[0]=1;fx.fill(0);fx[0]=1;sceneFade=fxFade=1;
  entry=null;phase=fadeColor=0;updateArt(3);
 }else if(location.hash==='#ascension')ascend();else if(location.hash==='#journey')startJourney();else if(location.hash==='#dream')toggleDream();

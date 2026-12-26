@@ -1,9 +1,7 @@
 #worldCards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 #studio #worldCards button{padding:0 0 9px;text-align:left;background:#ffffff06}
-#studio #worldCards button:first-child{grid-column:span 2}
 #studio #worldCards button[aria-pressed=true]{border-color:#ffcd8b;background:#ffb25614}
 #worldCards img{width:100%;height:78px;display:block;object-fit:cover;margin-bottom:8px}
-#worldCards button:first-child img{height:96px}
 #worldCards strong,#worldCards small{padding-left:9px;font:12px Arial;letter-spacing:0;text-transform:none}
 #worldCards small{font-size:10px;color:#b1acaa;display:block;margin-top:3px}
 #journeyPart{font-size:12px;max-width:180px}

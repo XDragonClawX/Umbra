@@ -2,15 +2,14 @@
 varying vec2 st;
 uniform sampler2D universe,noise;
 uniform highp sampler3D turbulence;
-uniform float time,tilt,yaw,pan,lift,bank,worlds[5],journeyLift,colorMix,contrast5,sat5,exp5;
-uniform vec3 lowTone,midTone,highTone;
+uniform float time,tilt,yaw,pan,lift,bank,worlds[6],journeyLift;
 uniform vec2 res,beacon;
 uniform vec4 ascent;
 uniform vec3 novaLight,beam;
 uniform vec2 eventPos;
 uniform float fx[10],groundLight,glowPower,branching,streamClock;
 uniform int tier;
-uniform float whole;
+//TONE
 // Share of the pixel covered by the landscape: 1 for solid ground, at most .9 for
 // water and ring dust, which keep their glints when edges are smoothed.
 float cover;
@@ -30,15 +29,6 @@ float clouds(vec3 p){
  return v;
 }
 vec3 sky(vec2 uv){return texture2D(universe,clamp(uv,.001,.999)).rgb;}
-vec3 grade(vec3 col){
- col*=sqrt(exp5);
- if(whole>.5)return col;
- float value=dot(col,vec3(.27,.59,.14));
- vec3 pal=mix(lowTone,midTone,smoothstep(.0,.54,value));
- pal=mix(pal,highTone,smoothstep(.5,.91,value));
- col=mix(col,pal,colorMix*.82);
- return max(vec3(0.),(mix(vec3(value),col,sat5)-.28)*contrast5+.28);
-}
 vec3 horizon(vec2 p,vec3 bg){
  float radius=1.65+.27*cos(.045*time);
  vec2 center=vec2(-.21+.17*sin(yaw),-radius-.103-.18*journeyLift+.048*sin(.078*time));
@@ -289,6 +279,7 @@ vec3 frozen(vec2 p,vec3 bg){
  }
  return col;
 }
+//GIANT
 void main(){
  vec2 p=(st-.5)*res/res.y;
  vec3 bg=sky(st);
@@ -298,8 +289,9 @@ void main(){
  if(worlds[2]>.0001){cover=0.;col+=worlds[2]*rings(p,bg);ground+=worlds[2]*cover;}
  if(worlds[3]>.0001){cover=0.;col+=worlds[3]*shore(p,bg);ground+=worlds[3]*cover;}
  if(worlds[4]>.0001){cover=0.;col+=worlds[4]*frozen(p,bg);ground+=worlds[4]*cover;}
+ if(worlds[5]>.0001){cover=0.;col+=worlds[5]*iceGiant(p,bg);ground+=worlds[5]*cover;}
  float halo=length((p-vec2(beacon.x,-.094))*vec2(1.,2.8));
  vec3 tint=vec3(1.,.45,.17)*(fx[1]+fx[2]+fx[5])+vec3(.09,.65,1.)*(fx[3]+fx[4]);
- col+=tint*groundLight*glowPower*(.37+.08*sin(streamClock*3.))*exp(-halo*9.)*(1.-worlds[0]);
+ col+=tint*groundLight*glowPower*(.37+.08*sin(streamClock*3.))*exp(-halo*9.)*(1.-worlds[0]-worlds[5]);
  gl_FragColor=vec4(col,ground);
 }

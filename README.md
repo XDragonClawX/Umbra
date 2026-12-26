@@ -1,6 +1,6 @@
 # UMBRA 8.0 · Abyssal Gravity
 
-Eine interaktive Three.js-Reise durch sieben Phänomene und fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
+Eine interaktive Three.js-Reise durch sieben Phänomene und sechs Schauplätze mit neun Bildstilen und zwei Tonspuren.
 
 ![Planetenrand, Planetenringe, Ozean und Eislandschaft](scenes/worlds.jpg)
 
@@ -38,6 +38,10 @@ Die vier letzten Phänomene laufen als Schleife: Supernova 70, Star Eater 80, Pu
 
 **A** startet Ascension. Bei einfacher Geschwindigkeit dauert der Aufstieg 180 Sekunden. Für den Flug aus dem Tal bis über die Galaxie eignet sich Celestial Falls. Andere Phänomene behalten ihr eigenes Motiv. Die Steuerung im Labor gilt auch in Dream. Die Grafikstufe skaliert Faser- und Partikelzahlen, Cinematic verwendet die eingestellten Höchstwerte.
 
+## Rings of Uranus
+
+Der sechste Schauplatz zeigt einen Eisriesen dicht über seinen dunklen Ringen, mit treibenden Eis- und Gesteinsbrocken und der Sonne im Gegenlicht. Mit „Original“ steht die Sonne an der Stelle des schwarzen Lochs. Die Wahl der Szene stellt „Original“ ein und ersetzt die Farbwelt Molten Gold durch die natürlichen Farben, solange „Passenden Schauplatz wählen“ aktiv ist. Andere Phänomene erscheinen links hinter dem Planeten. Journey besucht diese Szene nicht.
+
 ## Journey
 
 Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen gehen jeweils über 20 Sekunden ineinander über. Die Kapitelauswahl und die Zeitleiste erlauben direkte Sprünge.
@@ -52,7 +56,7 @@ Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen geh
 | 12:00 | Scheibendurchflug |
 | 14:00 | Heimkehr zum Ozean |
 
-Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Neun Kapitel zeigen alle Phänomene des Menüs, die Ringe und den freien Weltraum. Im Kapitel des Wormhole wechselt der Schauplatz beim Durchflug. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 13:48 beginnt Into the Abyss mit Molten Gold. Nach 18:48 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
+Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Zehn Kapitel zeigen alle Phänomene des Menüs, die Ringe, den Eisriesen und den freien Weltraum. Im Kapitel des Wormhole wechselt der Schauplatz beim Durchflug. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 15:20 beginnt Into the Abyss mit Molten Gold. Nach 20:20 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
 
 ## Entwicklung
 
@@ -68,6 +72,8 @@ Der Build erzeugt `index.html` aus `main8.js`, den GLSL-Shadern, den Oberfläche
 `lens8.glsl` wird zweimal übersetzt. Ein Durchgang berechnet den Nebel in halber Auflösung, getrennt nach Schichten vor, zwischen und hinter den Scheibenschnitten. Der zweite setzt diese Schichten in voller Auflösung mit Scheibe, Sternen und Photonenringen zusammen. Ohne Float-Rendertargets läuft beides in einem Durchgang.
 
 `events8.glsl` zeichnet den Himmel für Supernova, Pulsar und Wormhole. `star8.glsl` zeichnet den Stern des Star Eater, `orbit8.glsl` enthält die gemeinsame Bahn von Stern und Strom. Für das Wormhole wird die nächste Landschaft unter gespiegeltem Himmel ein zweites Mal gerendert, `portal8.glsl` setzt beide zusammen.
+
+`giant8.glsl` berechnet Planet, Ringe und Sonne von Rings of Uranus als Teil von `worlds7.glsl`. `ice8.glsl` zeichnet davor bis zu 420 Brocken und 22.000 Staubkörner, die Grafikstufe bestimmt die Anzahl. Jeder Brocken ist ein Vielflächner, den der Shader als Schnitt mehrerer Ebenen berechnet. `tone8.glsl` enthält die gemeinsame Farbanpassung.
 
 Landschaften werden in HDR gerendert. Danach folgen in `main8.js` Bloom, Tonwerte und Kantenglättung, zuletzt der Bildstil aus `art8.glsl`. Der Alphakanal von `worlds7.glsl` enthält die Abdeckung durch die Landschaft. Weiche Schatten im Tal berechnet nur die Stufe Cinematic.
 
