@@ -81,11 +81,14 @@ void main(){
    float a=(screen.x-beacon.x)*6.7/streamWidth+layer*2.8+time*.21;
    float m=mist(vec3(a*.77,layer*5.,time*.071));
    float x=a+flowNoise*(m-.5)*1.47;
-   float foot=.012+.084*layer+.081*sin(x*1.52)+branching*.048*sin(x*2.97+time*.17);
+   // Low, gentle hems: high arches would read as dark domes in front of the light.
+   float foot=-.030+.052*layer+.026*sin(x*1.13+layer)+branching*.015*sin(x*2.97+time*.17);
    float height=(screen.y-foot-ascent.y*.2);
    float streak=mist(vec3(x*23.+height*3.,height*1.7+streamClock*.2,layer*6.));
-   float shine=exp(-abs(height)*6.)*smoothstep(-.044,.03,height)*(.25+pow(streak,3.)*5.);
-   veil+=mix(vec3(.015,.95,.52),vec3(.39,.066,.98),smoothstep(.0,.27,height+.09*sin(x)))*shine;
+   float fold=.30+1.5*smoothstep(.34,.66,mist(vec3(x*.9+40.,layer*9.,time*.05)));
+   float shine=exp(-abs(height)*(4.6+1.3*layer))*smoothstep(-.044,.03,height)*(.22+pow(streak,3.)*5.)*fold;
+   vec3 glow=mix(vec3(.015,.95,.52),vec3(.39,.066,.98),smoothstep(.02,.33,height+.07*sin(x)));
+   veil+=mix(glow,vec3(.62,.10,.62),.25*(1.-smoothstep(-.034,.004,height)))*shine;
   }
   col=mix(col,dust*.73+.053*col+veil*glowPower*.36,fx[4]*(1.-ascent.z));
  }

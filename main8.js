@@ -66,7 +66,32 @@ import worldSource from './worlds7.glsl';
 import toneSource from './tone8.glsl';
 import giantSource from './giant8.glsl';
 import iceSource from './ice8.glsl';
-const landscape=mat(worldSource.replace('//TONE',toneSource).replace('//GIANT',giantSource));
+import ridgeSource from './ridge8.glsl';
+// All pixels of a column look over the same stretch of ground. Its profile is worked out once per
+// column, as the steepest line of sight up to each depth, instead of marching every pixel.
+const profiled=levels[0].texture.type===T.HalfFloatType;
+const landscape=mat((profiled?'#define SKYLINE\n':'')+worldSource.replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//RIDGE',ridgeSource));
+const profile=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,format:T.RedFormat,type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter}));
+Object.assign(U,{skyline:{value:profile[0].texture},ground:{value:profile[0].texture},reach:{value:1}});
+const sightLines=mat(`uniform sampler2D noise;uniform vec2 res;uniform float time,yaw,fx[12];uniform vec4 ascent;uniform int reach;varying vec2 st;
+`+ridgeSource+`void main(){
+ float t=iceDepth(floor(gl_FragCoord.y),float(reach));
+ vec3 ro=iceCamera(),v=ro+t*iceRay(vec2((st.x-.5)*res.x/res.y,0.));
+ gl_FragColor=vec4((terrain(v.xz,false)+.003-ro.y)/t);
+}`),steepest=mat(`uniform highp sampler2D ground;uniform int reach;
+void main(){
+ ivec2 at=ivec2(gl_FragCoord.xy);float v=texelFetch(ground,at,0).r;
+ for(int i=1;i<4;i++)if(at.y>=i*reach)v=max(v,texelFetch(ground,at-ivec2(0,i*reach),0).r);
+ gl_FragColor=vec4(v);
+}`);
+function traceSkyline(){
+ const steps=[160,256,384][tier];let k=0;
+ for(const t of profile)t.setSize(U.res.value.x,steps);
+ // The first pass gets the number of rows. Neither texture exists yet after a change of size.
+ U.reach.value=steps;draw(sightLines,profile[0]);
+ for(let reach=1;reach<steps;reach*=4){U.reach.value=reach;U.ground.value=profile[k].texture;k=1-k;steepest.uniformsNeedUpdate=true;draw(steepest,profile[k])}
+ U.skyline.value=profile[k].texture
+}
 const skyFrame=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
 const worldWeights=new Float32Array([0,0,0,0,1,0]);
 U.universe={value:skyFrame.texture};
@@ -158,6 +183,8 @@ function throughPortal(){
  farSky.setSize(x,y);farPost.setSize(Math.max(1,Math.round(x*k)),Math.max(1,Math.round(y*k)));
  draw(mirrorSky,farSky);
  farWeights.fill(0);farWeights[nextWorld[activeWorld]]=1;
+ // The ice giant has to fit into the throat. It reaches its full size as the view opens.
+ if(farWeights[5]){const small=.40+.28*smooth(U.res.value.x/U.res.value.y,.6,1.7);placeGiant(small+(1-small)*smooth(r,.5,1.6))}
  U.worlds.value=farWeights;U.universe.value=farSky.texture;draw(landscape,farPost);drawIce(farPost,farWeights[5]);
  U.worlds.value=worldWeights;U.universe.value=skyFrame.texture
  }
@@ -184,9 +211,9 @@ function icePieces(dust){
  obj.frustumCulled=false;return obj
 }
 const icePlain=icePieces(false),iceDust=icePieces(true);
-function placeGiant(){
+function placeGiant(fit=1){
  const {x,y}=U.res.value,wide=smooth(x/y,.6,1.7),time=U.time.value,focal=1.2;
- const swing=.055*Math.sin(time*.05)+.06*Math.sin(U.yaw.value),size=(.345+.055*wide)*Math.min(1.04,U.zoom.value/.8);
+ const swing=.055*Math.sin(time*.05)+.06*Math.sin(U.yaw.value),size=(.345+.055*wide)*Math.min(1.04,U.zoom.value/.8)*fit;
  const C=U.giant.value.set(.094+.17*wide+swing,.062+.018*Math.sin(time*.037),focal).normalize().multiplyScalar(Math.sqrt(1+(focal/size)**2));
  const height=.31+.06*Math.sin(time*.043)+.20*smooth(U.tilt.value,.1,1.3),N=U.ringUp.value;
  const roll=.37-.10*wide+.04*Math.sin(time*.031);
@@ -226,7 +253,9 @@ function finish(){
  if(plain||whole)draw(final,target);
  else {draw(final,plate);draw(artistic,target)}
  if(!scene)return;
- placeGiant();draw(landscape,post);drawIce(post,worldWeights[5]);
+ placeGiant();
+ if(profiled&&(worldWeights[4]>.0001||open&&nextWorld[activeWorld]===4))traceSkyline();
+ draw(landscape,post);drawIce(post,worldWeights[5]);
  const view=open?throughPortal():post;
  U.src.value=view.texture;draw(highlights,gleam[0]);
  draw(skylineGlow,spill[0]);
@@ -410,7 +439,10 @@ const belt=new T.InstancedMesh(rock,new T.ShaderMaterial({
   float heat=clamp(ember,0.,1.);
   float edge=pow(1.-abs(n.z),1.35);
   float incandescent=heat*heat*(.18+edge*2.+diffuse*.7)+pow(heat,5.)*3.;
-  c+=mix(vec3(1.,.07,.006),vec3(1.,.55,.18),pow(heat,3.))*incandescent*1.95;
+  // Molten patches between cooler crust.
+  float melt=.42*ore(stonePos*4.+rockSeed)+.36*ore(stonePos*11.+rockSeed)+.22*ore(stonePos*27.);
+  incandescent*=.25+2.6*melt*melt;
+  c+=mix(vec3(1.,.07,.006),vec3(1.,.55,.18),pow(heat*(.62+.7*melt),3.))*incandescent*1.95;
   gl_FragColor=vec4(c,fade);
  }`
 }),capacity);
@@ -423,10 +455,21 @@ const fragments=Array.from({length:count},(_,i)=>{
  spin:rand()*1.6,seed:rand()*99,ember:rand()**16*2.4}
 });
 const piece=new T.Object3D(),color=new T.Color();
+// Where each row of the ray table passes a value of 1/r. The search below starts between the
+// answers of its two rows instead of scanning the whole width.
+const goals=512,starts=new Uint16Array((goals+1)*H);
+for(let j=0;j<H;j++)for(let k=goals,x=0;k>=0;k--){
+ while(x<W-2&&table[x+1+W*j]>k/goals)x++;
+ starts[k+(goals+1)*j]=x
+}
 // Invert the ray table for the primary image of each fragment.
 function impact(r,phi){
  const row=phi*511/12,j=Math.floor(row),t=row-j,inv=1-t,offset=j*W,goal=1/r;
  let lo=0,hi=W-1;
+ if(goal<1){
+  const k=Math.floor(goal*goals)+(goals+1)*j,next=k+goals+1;
+  lo=Math.min(starts[k+1],starts[next+1]);hi=Math.max(starts[k],starts[next])+1
+ }
  while(hi-lo>1){
   const mid=(lo+hi)>>1,i=offset+mid;
   if(table[i]*inv+table[i+W]*t>goal)lo=mid;
@@ -545,36 +588,45 @@ function wakeLayer(smoke){
 const fumes=wakeLayer(true),cinders=wakeLayer(false);
 // Emit in the orbital frame. Over time, loosen the wake and entrain it in the rotating gas.
 function length2(x,y){return Math.sqrt(x*x+y*y)}
+// Some 27000 particles per frame go through here, so sine and falloff come from tables.
+const waveSize=4096,waveScale=waveSize/(2*Math.PI),waveTable=Float32Array.from({length:waveSize+1},(_,i)=>Math.sin(i/waveScale));
+const fallTable=Float32Array.from({length:1026},(_,i)=>Math.max(0,1-i/1024)**1.55);
+function sine(x){x*=waveScale;const i=Math.floor(x),k=i&waveSize-1;return waveTable[k]+(waveTable[k+1]-waveTable[k])*(x-i)}
 function wake(f,child,age,r,a,up,sz,heat,fade,time,ct,st){
  const strength=smooth(sz,.009,.038)*smooth(heat,.12,.76);
  if(strength<.004)return;
- const key=f.seed+child*13.7,omega=omegaAt(r);
+ const key=f.seed+child*13.7,omega=omegaAt(r),quarter=Math.PI/2;
  const inward=3*(f.r-1)*age*age/f.life;
  const n=tier===0?6:sz>.027?21:10;
- const travel=Math.min(3.45,2.1/omega);
+ const travel=Math.min(3.45,2.1/omega),clock=time/(travel*.53)+key,twinkle=time*9;
  for(let i=0;i<n*2;i++){
   const smoke=i<n;
-  const phase=smoke?(i+.35)/n:((i-n)/n+time/(travel*.53)+key)%1;
-  const power=strength*fade*(1-phase)**1.55;
+  const phase=smoke?(i+.35)/n:((i-n)/n+clock)%1;
+  const fall=phase*1024,cell=fall|0;
+  const power=strength*fade*(fallTable[cell]+(fallTable[cell+1]-fallTable[cell])*(fall-cell));
   // Match wakeLayer.add's minimum energy before projecting a particle.
   if(power*(smoke?.34:3.6)<.0005)continue;
   const lag=phase*travel*(smoke?1:.53);
-  const scatter=smoke?key:Math.floor(time/(travel*.53)+key+(i-n)/n)+i*4.73+key;
-  const turbulence=Math.sin(scatter*3.1+(time-lag)*2.1);
-  const separation=lag*(smoke?.32:.5+.22*Math.sin(scatter));
-  const entrain=smoke?smooth(phase,.12,.92):0;
+  const scatter=smoke?key:Math.floor(clock+(i-n)/n)+i*4.73+key;
+  const turbulence=sine(scatter*3.1+(time-lag)*2.1);
+  const separation=lag*(smoke?.32:.5+.22*sine(scatter));
   const released=r+inward*lag;
-  const gasRadius=entrain===0?released:Math.max(1.35,Math.pow(Math.max(0,released**1.5-1.55*lag),2/3));
-  const rr=T.MathUtils.lerp(r+inward*separation,gasRadius,entrain*.65)+lag*.09*turbulence;
-  const aa=a-omega*separation*(1+.12*lag)+.032*turbulence*lag+(entrain===0?0:entrain*.24*(4.9*Math.log(released/gasRadius)-omega*lag));
+  let rr=r+inward*separation+lag*.09*turbulence,aa=a-omega*separation*(1+.12*lag)+.032*turbulence*lag;
+  const entrain=smoke?smooth(phase,.12,.92):0;
+  if(entrain>0){
+   const gasRadius=Math.max(1.35,Math.cbrt(Math.max(0,released*Math.sqrt(released)-1.55*lag)**2));
+   rr+=(gasRadius-r-inward*separation)*entrain*.65;
+   aa+=entrain*.24*(4.9*Math.log(released/gasRadius)-omega*lag)
+  }
+  if(rr<1.04)continue;
   const ang=aa-U.yaw.value;
-  const height=rr*f.tilt*Math.sin(aa+f.node)+up+lag*(.09*Math.sin(scatter*7.+time-lag)+.035);
-  const z=rr*Math.sin(ang),x=rr*Math.cos(ang),y=height*ct-z*st,d=z*ct+height*st;
+  const height=rr*f.tilt*sine(aa+f.node)+up+lag*(.09*sine(scatter*7.+time-lag)+.035);
+  const z=rr*sine(ang),x=rr*sine(ang+quarter),y=height*ct-z*st,d=z*ct+height*st;
   const len=length2(x,y);
-  if(len<.01||rr<1.04)continue;
+  if(len<.01)continue;
   const k=impact(length2(rr,height),Math.atan2(len,d))/len;
   if(smoke)fumes.add(x*k,y*k,d,sz*4+.125+phase*.84,power*.34,phase,key);
-  else cinders.add(x*k,y*k,d,.027+.026*(1+Math.sin(scatter*34.)),power*3.6*(.76+.24*Math.cos(time*9+scatter)),phase,key);
+  else cinders.add(x*k,y*k,d,.027+.026*(1+sine(scatter*34.)),power*3.6*(.76+.24*sine(twinkle+scatter+quarter)),phase,key);
  }
 }
 
@@ -1532,6 +1584,8 @@ function drawPhenomena(){
  if(fx[7]>.00001)draw(tidalStar,levels[0]);
  gl.autoClear=true
 }
+// Keeps a place on screen inside limit, easing over the last third of the way.
+function within(x,limit){const k=.7*limit,over=Math.abs(x)-k;return over<=0?x:Math.sign(x)*(k+.3*limit*Math.tanh(over/(.3*limit)))}
 // Events run on their own clocks. Each repeats after a quiet end.
 const eventAge=new Float32Array(12),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46},crossingAt=46;
 const nextWorld=[4,2,0,5,3,1];
@@ -1547,7 +1601,7 @@ function updateEvents(dt){
  const event=fx[6]+fx[8]+fx[9]+fx[10]+fx[11];
  U.eventSky.value=event;
  const heights=(fx[6]*(.205-.13*free)+fx[8]*(.235-.16*free)+fx[9]*(.075-.04*free)+fx[10]*(.17-.21*free)+fx[11]*(.20-.40*free))/Math.max(event,1e-5);
- U.eventPos.value.set(.16*sin(U.yaw.value)*(1-fx[9])+U.pan.value*.6-.05*fx[6],heights+.08*(U.tilt.value-.2)*(1-fx[9])+settings.skyHeight+.008*sin(U.time.value*.31));
+ U.eventPos.value.set(within(.16*sin(U.yaw.value)*(1-fx[9])+U.pan.value*.6-.05*fx[6],.5*U.res.value.x/U.res.value.y-.06),heights+.08*(U.tilt.value-.2)*(1-fx[9])+settings.skyHeight+.008*sin(U.time.value*.31));
  // Supernova: restless giant, collapse, flash, expanding remnant.
  {
   const t=eventAge[6]%cycles.nova,age=t-12,after=Math.max(0,age),end=1-smooth(t,56,69),rise=smooth(age,0,.45);
@@ -1583,7 +1637,7 @@ function updateEvents(dt){
  // Comet: the head keeps low, the tail points up to the right and leans over on wide screens.
  {
   const wide=U.res.value.x/U.res.value.y,sway=U.time.value,place=U.eventPos.value;
-  U.comet.value.set(place.x-Math.min(.70,.33*wide)*(.55+.45*free)+.012*sin(sway*.11),place.y-.05*(1-free)+.016*sin(sway*.083+1),1.24-.48*smooth(wide,.6,1.8)+.05*sin(sway*.057)+.5*U.bank.value,(.62+.33*free)*pow(U.zoom.value/.8,.65));
+  U.comet.value.set(within(place.x-Math.min(.70,.33*wide)*(.55+.45*free)+.012*sin(sway*.11),.5*wide-.07),within(place.y-.05*(1-free)+.016*sin(sway*.083+1),.42),1.24-.48*smooth(wide,.6,1.8)+.05*sin(sway*.057)+.5*U.bank.value,(.62+.33*free)*pow(U.zoom.value/.8,.65));
   const light=fx[11]*glow*settings.groundLight*(.21+.02*sin(sway*1.7));
   U.novaLight.value.x+=light;U.novaLight.value.y+=.80*light;U.novaLight.value.z+=.72*light;
  }

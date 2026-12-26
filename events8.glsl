@@ -39,12 +39,14 @@ vec3 remnant(vec2 p,out float cover){
  vec2 q=p/R;
  float b2=dot(q,q);
  if(b2>1.5)return vec3(0.);
- int steps=tier==0?18:(tier==1?30:54);
+ int steps=tier==0?24:(tier==1?46:64);
  float reach=sqrt(1.5-b2),ds=2.*reach/float(steps),tr=1.;
  vec3 sum=vec3(0.);
  float start=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))+.618*mod(floor(time*24.),64.));
+ // Just enough jitter to hide the slices, without leaving a pattern of dots.
+ start=.5+.55*(start-.5);
  float young=exp(-age*.22),fine=mix(20.,47.,smoothstep(4.,26.,age));
- for(int i=0;i<54;i++){
+ for(int i=0;i<64;i++){
   if(i>=steps)break;
   vec3 v=vec3(q,-reach+(float(i)+start)*ds);
   float r=length(v);
