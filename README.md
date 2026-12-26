@@ -32,7 +32,7 @@ Unter **Studio → Export** lässt sich die Darstellung für Bildschirm, 16:9, 2
 | Pulsar | Frozen World | Zwei Lichtkegel drehen sich und streichen einmal je Umlauf über das Tal |
 | Wormhole | Frozen World | Eine Kugel zeigt den nächsten Schauplatz, kommt näher und nimmt die Kamera mit hinein |
 | Quasar | Deep Space | Eine goldene Spiralscheibe mit Staubwall und Lichtstrahl dreht sich, bis der Kern aufflammt |
-| Comet | Deep Space | Ein Komet zieht einen blauen Gasschweif und einen Fächer aus goldenem Staub hinter sich her |
+| Comet | Deep Space | Ein Komet kommt aus der Ferne, die Kamera begleitet ihn, dann zieht er dicht vorbei. Hinter ihm ein blauer Gasschweif und ein Fächer aus goldenem Staub |
 
 Starfall Ocean und Tree of Creation sind ausgeblendet. Ihr Code ist noch vorhanden. Wer ihre Nummern in `main8.js` aus der Liste `hiddenFx` entfernt und neu baut, bekommt sie im Menü und in Dream zurück.
 
