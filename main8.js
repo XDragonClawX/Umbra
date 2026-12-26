@@ -58,6 +58,8 @@ Object.assign(U,{plate:{value:plate.texture},styles:{value:weights},amount:{valu
 const artistic=mat(artFrag);
 import orbitSource from './orbit8.glsl';
 import eventSource from './events8.glsl';
+import quasarSource from './quasar8.glsl';
+import cometSource from './comet8.glsl';
 import starSource from './star8.glsl';
 import portalSource from './portal8.glsl';
 import worldSource from './worlds7.glsl';
@@ -144,7 +146,7 @@ const farPost=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].text
 const joined=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
 const farWeights=new Float32Array(6);
 Object.assign(U,{farScene:{value:farPost.texture},portal:{value:new T.Vector4(0,0,1,1)},eventPos:{value:new T.Vector2(0,.2)},
- nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},eventSky:{value:0},mirrored:{value:0},
+ nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},quasar:{value:new T.Vector4()},comet:{value:new T.Vector4(0,0,1,1)},quasarView:{value:new T.Vector4(0,0,1,0)},eventSky:{value:0},mirrored:{value:0},
  eater:{value:new T.Vector4(0,13,0,0)},tide:{value:new T.Vector4(0,1,1,0)}});
 const mirrorSky=mat(`varying vec2 st;uniform sampler2D universe;
 void main(){gl_FragColor=texture2D(universe,vec2(1.-st.x,st.y)).bgra;}`);
@@ -1354,7 +1356,7 @@ function timedWorld(prev,next,mix){
 // 3 Starfall Ocean, 5 Tree of Creation
 const hiddenFx=[3,5];
 // Each Dream chapter pairs a landscape and a phenomenon, with a shared dissolve.
-const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[4,4],[0,7],[4,5],[4,8],[2,0],[3,9],[5,0],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
+const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[0,10],[4,4],[0,7],[4,5],[4,8],[3,11],[2,0],[3,9],[5,0],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
 const dreamCalm=92*dreamChapters.length,dreamLoop=dreamCalm+300;
 function dreamPair(channel,initial){
  const age=freeTime%dreamLoop;
@@ -1447,9 +1449,9 @@ function setupWorlds(){
 
 import galaxySource from './galaxy7.glsl';
 import strandSource from './filament7.glsl';
-const phenomenonNames=['Original','Celestial Falls','Reverse Gravity','Starfall Ocean','Aurora Veil','Tree of Creation','Supernova','Star Eater','Pulsar','Wormhole'];
+const phenomenonNames=['Original','Celestial Falls','Reverse Gravity','Starfall Ocean','Aurora Veil','Tree of Creation','Supernova','Star Eater','Pulsar','Wormhole','Quasar','Comet'];
 const shownPhenomena=phenomenonNames.map((_,i)=>i).filter(i=>!hiddenFx.includes(i));
-const homes=[0,4,1,3,4,4,3,0,4,4], fx=new Float32Array([0,1,0,0,0,0,0,0,0,0]);
+const homes=[0,4,1,3,4,4,3,0,4,4,0,0], fx=new Float32Array([0,1,0,0,0,0,0,0,0,0,0,0]);
 let selectedFx=1,shownFx=-1,fxFade=1,oldFx=fx.slice();
 const galaxy=mat(galaxySource);
 galaxy.transparent=true;galaxy.depthWrite=galaxy.depthTest=false;
@@ -1463,6 +1465,8 @@ for(const row of [
  ['dustCount','Partikel',0,18000,7500,250],['skyHeight','Galaxienhöhe',-.12,.19,0]
 ])slider('fxLab',...row);
 const events=mat(eventSource),tidalStar=mat(starSource.replace('//ORBIT',orbitSource));
+const quasar=mat(quasarSource),comet=mat(cometSource);
+for(const m of [quasar,comet]){m.transparent=true;m.blending=T.AdditiveBlending;m.depthWrite=m.depthTest=false}
 events.transparent=tidalStar.transparent=true;tidalStar.premultipliedAlpha=true;
 events.depthWrite=events.depthTest=tidalStar.depthWrite=tidalStar.depthTest=false;
 const setDirection=controls.flowDirection;
@@ -1513,6 +1517,8 @@ function drawPhenomena(){
  gl.autoClear=false;
  if(mix>.00001&&event<.99999)draw(galaxy,levels[0]);
  if(event>.00001)draw(events,levels[0]);
+ if(fx[10]>.00001)draw(quasar,levels[0]);
+ if(fx[11]>.00001)draw(comet,levels[0]);
  gl.setRenderTarget(levels[0]);
  const density=[.36,.68,1][tier],count=Math.round(settings.strandCount*density);
  filaments.geometry.instanceCount=count;
@@ -1527,20 +1533,20 @@ function drawPhenomena(){
  gl.autoClear=true
 }
 // Events run on their own clocks. Each repeats after a quiet end.
-const eventAge=new Float32Array(10),cycles={nova:70,eater:80,pulsar:9,portal:64},crossingAt=46;
+const eventAge=new Float32Array(12),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46},crossingAt=46;
 const nextWorld=[4,2,0,5,3,1];
-let starView=0,lastYaw=0,passed=0;
+let starView=0,quasarTurn=0,quasarLift=0,lastYaw=0,lastTilt=.2,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
 function beyond(world,times){for(let i=0;i<times%6;i++)world=nextWorld[world];return world}
 function updateEvents(dt){
  if(dream){
   const [prev,next,,age]=dreamPair(1,selectedFx);
   if(age!==undefined){eventAge[prev]=92+age;eventAge[next]=age}
- }else if(playing)for(let i=6;i<10;i++)eventAge[i]+=dt*speed*settings.dilation*settings.flowRate;
+ }else if(playing)for(let i=6;i<12;i++)eventAge[i]+=dt*speed*settings.dilation*settings.flowRate;
  const free=worldWeights[0],glow=settings.glowPower,{sin,cos,exp,pow,PI}=Math;
- const event=fx[6]+fx[8]+fx[9];
+ const event=fx[6]+fx[8]+fx[9]+fx[10]+fx[11];
  U.eventSky.value=event;
- const heights=(fx[6]*(.205-.13*free)+fx[8]*(.235-.16*free)+fx[9]*(.075-.04*free))/Math.max(event,1e-5);
+ const heights=(fx[6]*(.205-.13*free)+fx[8]*(.235-.16*free)+fx[9]*(.075-.04*free)+fx[10]*(.17-.21*free)+fx[11]*(.20-.40*free))/Math.max(event,1e-5);
  U.eventPos.value.set(.16*sin(U.yaw.value)*(1-fx[9])+U.pan.value*.6-.05*fx[6],heights+.08*(U.tilt.value-.2)*(1-fx[9])+settings.skyHeight+.008*sin(U.time.value*.31));
  // Supernova: restless giant, collapse, flash, expanding remnant.
  {
@@ -1560,8 +1566,26 @@ function updateEvents(dt){
   // A flight circles with the star, turning the view by hand looks around it.
   const turned=U.yaw.value-lastYaw;lastYaw=U.yaw.value;
   starView=flight?starView*exp(-.6*dt):starView-turned;
+  quasarTurn=flight?quasarTurn*exp(-.6*dt):quasarTurn-turned;
+  quasarLift=flight?quasarLift*exp(-.6*dt):quasarLift+U.tilt.value-lastTilt;lastTilt=U.tilt.value;
   U.eater.value.set(U.yaw.value+starView-.42+.021*t,Math.max(5.5,reach),1.3*(.4+.6*fit)*(1-.82*shrink)*(1-smooth(t,63,67)),.95*smooth(t,13,36));
   U.tide.value.set(1.1*smooth(t,17,41),t<63?1.12:1.12*(1-smooth(t,63,76)),(.65+.6*smooth(t,34,62))*(1-smooth(t,72,78)),smooth(t,37,60)*.6*(1-smooth(t,70,80))+smooth(t,64,69)*(1-smooth(t,69,80)));
+ }
+ // Quasar: a calm stretch, then the core flares up and lights the whole disc.
+ {
+  const t=eventAge[10]%cycles.quasar,burst=smooth(t,22,27.5)*(1-smooth(t,31,43))*(1+.05*sin(t*7.3)+.03*sin(t*17));
+  const sway=U.time.value;
+  U.quasar.value.set(quasarTurn+.10*sin(sway*.043),Math.min(1.35,Math.max(.16,.40+.45*quasarLift+.03*sin(sway*.061))),burst,smooth(t,7,9)*(1-smooth(t,9.4,13)));
+  U.quasarView.value.set(U.eventPos.value.x-.02,U.eventPos.value.y,(.62+.42*free)*pow(U.zoom.value/.8,.65)*(.74+.26*smooth(U.res.value.x/U.res.value.y,.5,1.4)),.42+.5*U.bank.value);
+  const light=fx[10]*glow*settings.groundLight*(.16+.85*burst);
+  U.novaLight.value.x+=light;U.novaLight.value.y+=.68*light;U.novaLight.value.z+=.36*light;
+ }
+ // Comet: the head keeps low, the tail points up to the right and leans over on wide screens.
+ {
+  const wide=U.res.value.x/U.res.value.y,sway=U.time.value,place=U.eventPos.value;
+  U.comet.value.set(place.x-Math.min(.70,.33*wide)*(.55+.45*free)+.012*sin(sway*.11),place.y-.05*(1-free)+.016*sin(sway*.083+1),1.24-.48*smooth(wide,.6,1.8)+.05*sin(sway*.057)+.5*U.bank.value,(.62+.33*free)*pow(U.zoom.value/.8,.65));
+  const light=fx[11]*glow*settings.groundLight*(.21+.02*sin(sway*1.7));
+  U.novaLight.value.x+=light;U.novaLight.value.y+=.80*light;U.novaLight.value.z+=.72*light;
  }
  // Pulsar: the magnetic axis turns on a cone that passes over the valley once per turn.
  {
@@ -1629,7 +1653,10 @@ function ascend(){
 shownPhenomena.forEach(i=>{
  const name=phenomenonNames[i],b=document.createElement('button'),pic=new Image(),label=document.createElement('strong');
  pic.alt='';pic.src=effectImages[i];label.textContent=name;b.append(pic,label);
- b.onclick=()=>{if(dream)dreamOff();if(!i&&route===8){const resume=playing;launch(0);if(!resume)$("#play").click()}pickFx(i,true);menuState(false)};
+ b.onclick=()=>{if(dream)dreamOff();if(!i&&route===8){const resume=playing;launch(0);if(!resume)$("#play").click()}pickFx(i,true);
+  // Quasar and Comet start in their own colours, not in the gold of the opening flight.
+  if(i>9&&paletteIndex===8&&$('#pairWorld').checked)palette(0);
+  menuState(false)};
  $('#fxcards').append(b)
 });
 $('#fxButton').onclick=()=>panel(5);$('#ascend').onclick=ascend;

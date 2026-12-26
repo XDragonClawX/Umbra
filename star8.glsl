@@ -2,7 +2,7 @@
 varying vec2 st;
 uniform vec2 res;
 uniform highp sampler3D turbulence;
-uniform float time,tilt,yaw,zoom,bank,pan,lift,fx[10],glowPower;
+uniform float time,tilt,yaw,zoom,bank,pan,lift,fx[12],glowPower;
 //ORBIT
 float field(vec3 p){return textureLod(turbulence,(p+.5)/96.,0.).r;}
 float mist(vec3 p){

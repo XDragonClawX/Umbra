@@ -7,7 +7,7 @@ uniform vec2 res,beacon;
 uniform vec4 ascent;
 uniform vec3 novaLight,beam;
 uniform vec2 eventPos;
-uniform float fx[10],groundLight,glowPower,branching,streamClock;
+uniform float fx[12],groundLight,glowPower,branching,streamClock;
 uniform int tier;
 //TONE
 // Share of the pixel covered by the landscape: 1 for solid ground, at most .9 for
@@ -164,7 +164,7 @@ vec3 shore(vec2 p,vec3 bg){
  vec3 col=rings*vec3(.03,.34,.57)+reflected*(.22+.71*fresnel)*vec3(.94,.92,1.);
  float wake=fb(pos*2.+time*.13);
  float plankton=smoothstep(.55,.86,wake+elev*1.98)*smoothstep(.02,.25,-y);
- col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow*(1.-.6*(fx[6]+fx[8]))+novaLight*(vec3(.02,.06,.09)+.16*pow(sat(normal.z*-1.6+.32),2.)*exp(-sq((p.x-eventPos.x)*2.2))));
+ col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow*(1.-.6*(fx[6]+fx[8]+fx[10]+fx[11]))+novaLight*(vec3(.02,.06,.09)+.16*pow(sat(normal.z*-1.6+.32),2.)*exp(-sq((p.x-eventPos.x)*2.2))));
  return col;
 }
 // Hardware filtering resolves 1/256 texel, coarser than the step used for the
@@ -218,7 +218,7 @@ vec3 frozen(vec2 p,vec3 bg){
   if(t>35.||point.y>4.5)break;
   prev=t;t+=.032+t*.031;
  }
- float night=1.-.52*fx[6]-.72*fx[8]-.35*fx[9];
+ float night=1.-.52*fx[6]-.72*fx[8]-.35*fx[9]-.45*(fx[10]+fx[11]);
  vec3 haze=vec3(.245,.39,.54)+vec3(.46,.22,.07)*exp(-abs(p.x)*4.);
  haze=mix(haze,vec3(.32,.147,.097)+vec3(.65,.39,.17)*exp(-abs(p.x-beacon.x)*6.),rock);
  haze=haze*night+novaLight*vec3(.10,.13,.18);
