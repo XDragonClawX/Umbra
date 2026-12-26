@@ -3,7 +3,7 @@ varying vec2 st;
 uniform vec2 res;
 uniform sampler2D sky,noise;
 uniform highp sampler3D turbulence;
-uniform float time,yaw,fx[10],eventSky,glowPower,cloudMass,flowNoise,mirrored;
+uniform float time,yaw,fx[12],eventSky,glowPower,cloudMass,flowNoise,mirrored;
 uniform vec2 eventPos;
 // nova: seconds since the explosion, radius of the remnant, light of the star, light of the remnant.
 uniform vec4 nova;

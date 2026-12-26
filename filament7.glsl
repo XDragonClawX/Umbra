@@ -1,4 +1,4 @@
-uniform float time,streamClock,streamWidth,branching,flowNoise,glowPower,powerScale,yaw,skyHeight,fx[10],travelSign;
+uniform float time,streamClock,streamWidth,branching,flowNoise,glowPower,powerScale,yaw,skyHeight,fx[12],travelSign;
 uniform float zoom,tilt,bank,pan,lift,galaxyTilt,worlds[6];
 //ORBIT
 uniform vec2 res,beacon;

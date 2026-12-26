@@ -2,7 +2,7 @@ varying vec2 st;
 uniform vec2 res;
 uniform sampler2D sky,noise;
 uniform highp sampler3D turbulence;
-uniform float streamClock,flowNoise,streamWidth,branching,time,yaw,zoom,tilt,bank,fx[10],skyMix,cloudMass,galaxyTilt,skyHeight,glowPower;
+uniform float streamClock,flowNoise,streamWidth,branching,time,yaw,zoom,tilt,bank,fx[12],skyMix,cloudMass,galaxyTilt,skyHeight,glowPower;
 uniform vec4 ascent;
 uniform vec2 beacon;
 uniform int tier;
