@@ -1,6 +1,6 @@
 # UMBRA 8.0 · Abyssal Gravity
 
-Eine interaktive Three.js-Reise durch neun Phänomene und fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
+Eine interaktive Three.js-Reise durch sieben Phänomene und fünf Schauplätze mit neun Bildstilen und zwei Tonspuren.
 
 ![Planetenrand, Planetenringe, Ozean und Eislandschaft](scenes/worlds.jpg)
 
@@ -26,13 +26,13 @@ Unter **Studio → Export** lässt sich die Darstellung für Bildschirm, 16:9, 2
 |---|---|---|
 | Celestial Falls | Frozen World | Goldene Ströme lösen sich aus dem Galaxienkern und stürzen ins Felsental |
 | Reverse Gravity | Last Horizon | Materie steigt zum schwarzen Loch auf |
-| Starfall Ocean | Silent Shore | Fünf Kaskaden mit leuchtenden Wellenringen |
 | Aurora Veil | Frozen World | Türkise und violette Schleier über dem Eis |
-| Tree of Creation | Frozen World | Pulse steigen durch Lichtwurzeln in eine verzweigte Krone |
 | Supernova | Silent Shore | Ein Stern kollabiert, Blitz und Stoßwelle beleuchten Meer und Berge, zurück bleibt ein Nebel aus Filamenten |
 | Star Eater | Deep Space | Das schwarze Loch zieht einen Stern in die Länge und verschlingt ihn als Strom |
 | Pulsar | Frozen World | Zwei Lichtkegel drehen sich und streichen einmal je Umlauf über das Tal |
 | Wormhole | Frozen World | Eine Kugel zeigt den nächsten Schauplatz, kommt näher und nimmt die Kamera mit hinein |
+
+Starfall Ocean und Tree of Creation sind ausgeblendet. Ihr Code ist noch vorhanden. Wer ihre Nummern in `main8.js` aus der Liste `hiddenFx` entfernt und neu baut, bekommt sie im Menü und in Dream zurück.
 
 Die vier letzten Phänomene laufen als Schleife: Supernova 70, Star Eater 80, Pulsar 9 und Wormhole 64 Sekunden. Ihre Auswahl beginnt immer am Anfang. Der Durchflug des Wormhole kommt nach 46 Sekunden und wechselt den Schauplatz. In Journey und Ascension bleibt die Kugel nur sichtbar. Beim Star Eater halten die Flüge Abstand zum schwarzen Loch, die freie Steuerung ist davon ausgenommen.
 
@@ -52,7 +52,7 @@ Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen geh
 | 12:00 | Scheibendurchflug |
 | 14:00 | Heimkehr zum Ozean |
 
-Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Elf Kapitel zeigen alle Phänomene, die Ringe und den freien Weltraum. Im Kapitel des Wormhole wechselt der Schauplatz beim Durchflug. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 16:52 beginnt Into the Abyss mit Molten Gold. Nach 21:52 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
+Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Neun Kapitel zeigen alle Phänomene des Menüs, die Ringe und den freien Weltraum. Im Kapitel des Wormhole wechselt der Schauplatz beim Durchflug. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 13:48 beginnt Into the Abyss mit Molten Gold. Nach 18:48 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
 
 ## Entwicklung
 

@@ -1155,7 +1155,7 @@ $('#randomize').onclick=()=>{blending(-1);choose(Math.floor(Math.random()*9));pa
 const snapshot=()=>({aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,whole:$('#whole').checked,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
 function restore(v,full=false){
  if(!v)return;
- pickFx(v.phenomenon??1);$("#pairWorld").checked=v.pair??true;pickWorld(v.world||0,false);
+ pickFx(hiddenFx.includes(v.phenomenon)?1:v.phenomenon??1);$("#pairWorld").checked=v.pair??true;pickWorld(v.world||0,false);
  if(full){
  $("#aspect8").value=v.aspect||0;configure(v.settings);$('#idle').checked=v.idle;$('#optimize').checked=v.opt;
  $('#quality').value=tier=U.tier.value=v.tier;size();
@@ -1295,8 +1295,11 @@ function timedWorld(prev,next,mix){
  worldWeights.fill(0);worldWeights[prev]=1-mix;worldWeights[next]+=mix;
  worldMenu(mix<.5?prev:next)
 }
+// Phenomena listed here stay in the code but are left out of the menu and Dream.
+// 3 Starfall Ocean, 5 Tree of Creation
+const hiddenFx=[3,5];
 // Each Dream chapter pairs a landscape and a phenomenon, with a shared dissolve.
-const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[4,4],[0,7],[4,5],[4,8],[2,0],[3,9],[0,0]];
+const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[4,4],[0,7],[4,5],[4,8],[2,0],[3,9],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
 const dreamCalm=92*dreamChapters.length,dreamLoop=dreamCalm+300;
 function dreamPair(channel,initial){
  const age=freeTime%dreamLoop;
@@ -1385,6 +1388,7 @@ function setupWorlds(){
 import galaxySource from './galaxy7.glsl';
 import strandSource from './filament7.glsl';
 const phenomenonNames=['Original','Celestial Falls','Reverse Gravity','Starfall Ocean','Aurora Veil','Tree of Creation','Supernova','Star Eater','Pulsar','Wormhole'];
+const shownPhenomena=phenomenonNames.map((_,i)=>i).filter(i=>!hiddenFx.includes(i));
 const homes=[0,4,1,3,4,4,3,0,4,4], fx=new Float32Array([0,1,0,0,0,0,0,0,0,0]);
 let selectedFx=1,shownFx=-1,fxFade=1,oldFx=fx.slice();
 const galaxy=mat(galaxySource);
@@ -1526,7 +1530,7 @@ function updateEvents(dt){
 }
 function showFx(i){
  if(shownFx===i)return;
- shownFx=i;mark('#fxcards',i);$('#fxNow').textContent=phenomenonNames[i];
+ shownFx=i;mark('#fxcards',shownPhenomena.indexOf(i));$('#fxNow').textContent=phenomenonNames[i];
  $('#fxButton').classList.toggle('active',i>0);$('#fxButton').title=phenomenonNames[i]+' · Phänomene (P)'
 }
 function pickFx(i,pair=false){
@@ -1560,8 +1564,8 @@ function updatePhenomena(dt){
 function ascend(){
  if(dream)dreamOff();launch(8);menuState(false)
 }
-phenomenonNames.forEach((name,i)=>{
- const b=document.createElement('button'),pic=new Image(),label=document.createElement('strong');
+shownPhenomena.forEach(i=>{
+ const name=phenomenonNames[i],b=document.createElement('button'),pic=new Image(),label=document.createElement('strong');
  pic.alt='';pic.src=effectImages[i];label.textContent=name;b.append(pic,label);
  b.onclick=()=>{if(dream)dreamOff();if(!i&&route===8){const resume=playing;launch(0);if(!resume)$("#play").click()}pickFx(i,true);menuState(false)};
  $('#fxcards').append(b)
