@@ -93,9 +93,11 @@ void main(){
   float a=angle+u*u*5.8+t*.56;
   if(phase>.27){
    a=floor(id*4.)*1.571+.24*id+9.4*u*u-t*.75;
-   radius=streamWidth*(.68+.19*hue);
+   a+=.34*(fract(id*613.)-.5);
+   radius=streamWidth*(.50+.44*hue);
   }
-  signal=2.65;
+  // Strands on the near side of the spiral shine, those behind fall back.
+  signal=2.9*(.28+1.05*sq(.5-.5*sin(a)));
   float r=(.026+.33*pow(1.-u,1.8))*radius;
   offset=r*vec2(cos(a),sin(a))+sway*vec2(1.,.36);
   offset.x+=branching*.048*s*sin(floor(id*4.)+5.*u+t*.6);
@@ -113,7 +115,7 @@ void main(){
   base+=.086+.043*sin(a*1.7)+.032*sin(a*3.1)*branching;
   top+=.24+.09*sin(a);
   col=mix(vec3(.012,1.,.64),vec3(.38,.115,1.),smoothstep(.08,.88,u+.29*sin(a)));
-  signal=(.42+.5*sq(sin(3.8*a)))*2.1;
+  signal=(.42+.5*sq(sin(3.8*a)))*1.1;
  }else if(effect==7){
   col=mix(vec3(1.,.40,.10),vec3(.12,.44,1.),smoothstep(.12,.66,u+.4*(phase-.5)));
   signal=tide.z*(.05+1.9*pow(hash(id*7.+hue),9.))*(1.+1.1*(1.-u));

@@ -6,6 +6,9 @@ uniform float time,tilt,yaw,pan,lift,bank,worlds[6],journeyLift;
 uniform vec2 res,beacon;
 uniform vec4 ascent;
 uniform vec3 novaLight,beam;
+#ifdef SKYLINE
+uniform highp sampler2D skyline;
+#endif
 uniform vec2 eventPos;
 uniform float fx[12],groundLight,glowPower,branching,streamClock;
 uniform int tier;
@@ -21,6 +24,12 @@ float vol(vec3 p){return textureLod(turbulence,(p+.5)/96.,0.).r;}
 float fb(vec2 p){
  float v=0.,w=.52;
  for(int i=0;i<6;i++){v+=w*n(p);p=mat2(1.63,1.22,-1.22,1.63)*p+4.7;w*=.49;}
+ return v;
+}
+// The same noise for a pixel w wide: octaves finer than that fade into their mean.
+float fbFine(vec2 p,float w){
+ float v=0.,a=.52;
+ for(int i=0;i<6;i++){v+=a*mix(n(p),.5,smoothstep(.35,1.1,w));p=mat2(1.63,1.22,-1.22,1.63)*p+4.7;w*=2.036;a*=.49;}
  return v;
 }
 float clouds(vec3 p){
@@ -74,7 +83,7 @@ vec3 rings(vec2 p,vec3 bg){
  float d=length(v)/R;
  float incline=.23+.115*sin(.068*time)+.05*sin(yaw);
  vec2 plane=vec2(v.x,v.y/incline);
- float radius=length(plane)/R,angle=atan(plane.y,plane.x);
+ float radius=length(plane)/R,angle=atan(plane.y,plane.x),px=fwidth(radius);
  vec3 col=bg;
  if(d<1.){
   cover=1.;
@@ -87,18 +96,20 @@ vec3 rings(vec2 p,vec3 bg){
   gas+=.23*smoothstep(.55,.77,cloud);
   float lighting=dot(norm,normalize(vec3(.84,.39,-.25)));
   float shadow=smoothstep(.13,.25,abs(v.y/R)+.04*norm.z);
-  gas*=.034+pow(sat(lighting),.74)*(.41+.59*shadow)+novaLight*.55*sat(.35+dot(norm,normalize(vec3(eventPos-center,.05)))*.8);
+  gas*=.034+1.15*pow(sat((lighting+.16)/1.16),1.7)*(.41+.59*shadow)+novaLight*.55*sat(.35+dot(norm,normalize(vec3(eventPos-center,.05)))*.8);
   col=grade(gas);
  }
  col+=grade(vec3(.99,.62,.34)*pow(sat(.48+v.x/R),2.)*(.66*exp(-abs(d-1.)*95.)+.19*exp(-abs(d-1.)*18.)));
  if((v.y<0.||d>=1.)&&radius>1.17&&radius<5.7){
   float gap=smoothstep(.014,.054,abs(radius-2.14))*smoothstep(.028,.075,abs(radius-2.84));
-  float band=fb(vec2(radius*13.,3.))*.65+.35*n(vec2(radius*85.,.1));
+  float band=fbFine(vec2(radius*13.,3.),px*13.)*.65+.35*mix(n(vec2(radius*85.,.1)),.5,smoothstep(.35,1.1,px*85.));
   float arc=angle+.112*time/pow(radius,1.5);
-  float grain=n(vec2(radius*134.,arc*320.));
+  // Single grains only where they are wider than a pixel, or the ring flickers.
+  float fine=1.-smoothstep(.45,1.5,px*134.);
+  float grain=mix(.5,n(vec2(radius*134.,arc*320.)),fine);
   float alpha=gap*smoothstep(1.17,1.31,radius)*(1.-smoothstep(3.,5.7,radius));
   vec3 hue=mix(vec3(.31,.58,.86),vec3(1.,.75,.46),smoothstep(.36,.64,band));
-  float flecks=pow(grain,9.)*1.52+pow(n(vec2(radius*94.,arc*124.)),14.)*1.2;
+  float flecks=mix(.10,pow(grain,9.)*1.52+pow(n(vec2(radius*94.,arc*124.)),14.)*1.2,fine);
   alpha*=smoothstep(.14,.66,band);
   col=mix(col,grade(hue*(.14+band*1.03+grain*.14+flecks)*(1.+novaLight*.17)),alpha);
   cover=max(cover,.9*alpha);
@@ -110,10 +121,14 @@ vec3 rings(vec2 p,vec3 bg){
   vec2 id=floor(g),w=fract(g)-.5;
   float seed=n(id+z*13.);
   float visible=smoothstep(.81,.985,seed)*exp(-sq((uv.y+.23+.04*z)/.093));
-  w=rot(13.*seed+time*.13)*w;
   float size=.135+.105*n(id+18.);
-  float rock=length(w*vec2(.79,1.14))-.045*n(w*6.+seed*71.);
-  col+=visible*(vec3(.77,.92,1.)*(1.-smoothstep(size*.54,size,rock))*(.7+1.1*w.y/size)+.16*exp(-8.*rock));
+  // Lit by the glow behind the planet, dark on the side facing away.
+  float side=.5+.5*dot(w/size,vec2(.83,.56))+.35*(n(w*9.+seed*50.)-.5);
+  w=rot(13.*seed+time*.13)*w;
+  float rock=length(w*vec2(.79,1.14))-.16*size*(n(w*7.+seed*71.)+n(w*17.+seed*31.)-1.);
+  float solid=visible*(1.-smoothstep(size*.72,size*.86,rock));
+  vec3 stone=mix(vec3(.035,.055,.09),mix(vec3(1.,.80,.58),vec3(.80,.93,1.),n(id+71.)),smoothstep(.22,.95,side))*1.12;
+  col=mix(col,stone,.94*solid)+visible*.05*exp(-9.*rock);
  }
  return col;
 }
@@ -167,26 +182,7 @@ vec3 shore(vec2 p,vec3 bg){
  col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow*(1.-.6*(fx[6]+fx[8]+fx[10]+fx[11]))+novaLight*(vec3(.02,.06,.09)+.16*pow(sat(normal.z*-1.6+.32),2.)*exp(-sq((p.x-eventPos.x)*2.2))));
  return col;
 }
-// Hardware filtering resolves 1/256 texel, coarser than the step used for the
-// normals below. Interpolate those samples in full precision.
-float exactNoise(vec2 p){
- vec2 f=fract(p);ivec2 a=ivec2(floor(p));
- vec4 v=vec4(texelFetch(noise,a&511,0).r,texelFetch(noise,(a+ivec2(1,0))&511,0).r,
-  texelFetch(noise,(a+ivec2(0,1))&511,0).r,texelFetch(noise,(a+1)&511,0).r);
- return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
-}
-float terrain(vec2 p,bool exact){
- float corridor=abs(p.x+.53*sin(p.y*.59)+.3*sin(p.y*1.61));
- float ridge=smoothstep(.84,4.4,corridor);
- float rock=0.,w=.59;
- vec2 q=p*.62;
- for(int j=0;j<5;j++){
-  float tooth=1.-abs((exact?exactNoise(q):n(q))*2.-1.);
-  rock+=w*tooth*tooth;
-  q=mat2(1.66,1.31,-1.31,1.66)*q+13.;w*=.48;
- }
- return .11*rock+ridge*(.28+3.51*rock)*(1.-.86*fx[5]-.56*fx[4]-.56*ascent.x);
-}
+//RIDGE
 float iceHeight(vec2 p){return terrain(p,false);}
 float iceFine(vec2 p){return terrain(p,true);}
 // Soft shadow toward the light: the closest miss along the ray sets the penumbra.
@@ -202,15 +198,24 @@ float iceShadow(vec3 v,vec3 light,float t){
  return smoothstep(0.,1.,sat(open));
 }
 vec3 frozen(vec2 p,vec3 bg){
- vec3 ro=vec3(.28*sin(time*.14),.67+.1*sin(time*.105),.24*time+yaw*.4);
+ vec3 ro=iceCamera(),ray=iceRay(p);
  float rock=fx[1]+fx[5];
- ro.y+=ascent.x*.67+ascent.y*4.;
- ro.z+=ascent.x*7.;
- // Sample a common set of horizontal depths along each column to keep the skyline contiguous.
- vec3 ray=vec3(p.x,p.y+.087,1.)/length(vec2(p.x,1.));
- ray.xz=rot(.10*sin(time*.1))*ray.xz;
  float t=.05,prev=t;
  bool hit=false;
+#ifdef SKYLINE
+ // The steepest line of sight up to each depth only grows, so the first hit can be bisected.
+ ivec2 size=textureSize(skyline,0);
+ int column=clamp(int(st.x*float(size.x)),0,size.x-1),low=-1,high=size.y-1;
+ hit=texelFetch(skyline,ivec2(column,high),0).r>=ray.y;
+ if(hit){
+  for(int j=0;j<9;j++){
+   if(high-low<2)break;
+   int mid=(low+high)/2;
+   if(texelFetch(skyline,ivec2(column,mid),0).r>=ray.y)high=mid;else low=mid;
+  }
+  t=iceDepth(float(high),float(size.y));prev=iceDepth(float(max(low,0)),float(size.y));
+ }
+#else
  for(int i=0;i<126;i++){
   vec3 point=ro+ray*t;
   float gap=point.y-iceHeight(point.xz);
@@ -218,8 +223,9 @@ vec3 frozen(vec2 p,vec3 bg){
   if(t>35.||point.y>4.5)break;
   prev=t;t+=.032+t*.031;
  }
+#endif
  float night=1.-.52*fx[6]-.72*fx[8]-.35*fx[9]-.45*(fx[10]+fx[11]);
- vec3 haze=vec3(.245,.39,.54)+vec3(.46,.22,.07)*exp(-abs(p.x)*4.);
+ vec3 haze=vec3(.245,.39,.54)+mix(vec3(.46,.22,.07),vec3(.02,.26,.20),fx[4])*exp(-abs(p.x)*4.);
  haze=mix(haze,vec3(.32,.147,.097)+vec3(.65,.39,.17)*exp(-abs(p.x-beacon.x)*6.),rock);
  haze=haze*night+novaLight*vec3(.10,.13,.18);
  vec3 col=bg+grade(haze*.65*exp(-abs(p.y+.06)*7.));
@@ -232,6 +238,12 @@ vec3 frozen(vec2 p,vec3 bg){
   vec3 normal=normalize(vec3(h-iceFine(v.xz+vec2(e,0.)),e,h-iceFine(v.xz+vec2(0.,e))));
   float snow=smoothstep(.39,.86,normal.y+fb(v.xz*5.)*.17);
   vec3 sun=normalize(vec3(.58,.42,.71));
+  // Grain of the ice, fading out before it gets finer than a pixel.
+  float near=1.-smoothstep(1.5,7.,t);
+  if(near>0.){
+   vec2 g=v.xz*31.;const vec2 o=vec2(.35,0.);
+   normal=normalize(normal+.16*near*vec3(fb(g-o)-fb(g+o),0.,fb(g-o.yx)-fb(g+o.yx)));
+  }
   float light=sat(dot(normal,sun)),cavity=1.;
   if(tier==2){
    light*=.12+.88*iceShadow(v,sun,t);
@@ -242,6 +254,7 @@ vec3 frozen(vec2 p,vec3 bg){
   vec3 albedo=mix(vec3(.028,.104,.18),vec3(.56,.82,.99),snow);
   albedo+=vec3(.01,.32,.49)*exp(-85.*vein);
   vec3 ice=albedo*(vec3(.19,.28,.46)+vec3(1.,.71,.42)*light)*(.53+.63*fb(v.xz*19.));
+ ice+=(1.-rock)*vec3(.75,.88,1.)*(.10+.5*snow)*pow(sat(dot(reflect(normalize(ray),normal),sun)),22.);
  ice*=night;
   if(dot(novaLight,vec3(1.))>.002){
    vec3 toward=normalize(vec3(eventPos.x*1.4,.62,.8));

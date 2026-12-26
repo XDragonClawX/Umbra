@@ -166,13 +166,34 @@ uniform float invDistance, immersion;
 float field(vec3 p){
  return textureLod(turbulence,(p+.5)/96.,0.).r;
 }
+// Mean of exp(-a|x|) between two points. Sheets thinner than a step keep their share this way,
+// where single samples would hit or miss them and leave ripples in the shadow.
+float sheet(float a,float from,float to){
+ float d=to-from;
+ if(abs(d)<.02)return exp(-a*abs(.5*(from+to)));
+ return (sign(to)*(1.-exp(-a*abs(to)))-sign(from)*(1.-exp(-a*abs(from))))/(a*d);
+}
+// Mean of the filaments met last, for the prominences.
+float weave=.33;
 // The filaments and their extinction share a comoving material coordinate.
 // Two timed parcels prevent unbounded shear in the thin inner spiral arms.
 // ds is the length of the whole step, part the share this sample stands for.
-// The limits on ds apply to the step, so a split step keeps its total.
-vec3 fog(vec3 p,float ds,float part,float L,inout float tr){
+// The limits on ds, in units of reach, apply to the step, so its total does not depend on the split.
+float reach=2.;
+vec3 heatTint(){return mix(vec3(1.16,.65,.36),vec3(.62,1.02,1.8),smoothstep(.45,1.55,temperature))*vec3(1.12,1.19,.93);}
+vec3 shafts(vec3 p,float r,float h,float smoke,float dh,float da){
+ float event=pow(max(0.,cos(time*.54+1.4)),8.),az=atan(p.z,p.x)+yaw-.34*time;
+ float beam=mix(pow(max(0.,cos(az*13.+.53*h+2.*smoke)),9.),.13,smoothstep(.03,.075,da+.04*dh));
+ return rays*beam*vec3(.99,.52,.24)*exp(-.51*abs(h)-.26*r)*(.13+.71*event);
+}
+// dh, da and wind: how far height, azimuth and the phase of the spiral move along the sample.
+// Whatever turns too far within one sample is replaced by its mean.
+vec3 fog(vec3 p,float ds,float part,float L,float dh,float da,float wind,inout float tr){
  float r=length(p.xz),h=p.y/(.059*r+.062);
  if(abs(h)>4.4||r<1.38||r>17.)return vec3(0.);
+ float edge=smoothstep(1.48,3.8,r)*(1.-smoothstep(10.,17.,r));
+ // Above the gas only the shafts are left.
+ if(abs(h)>3.1)return tr*edge*shafts(p,r,h,.5,dh,da)*part*min(ds,1.5*reach)*.72*heatTint()*(1.-immersion*.33);
  float wake=0.;
  if(tier>0){
  for(int i=0;i<5;i++){
@@ -185,7 +206,7 @@ vec3 fog(vec3 p,float ds,float part,float L,inout float tr){
  }
  float age=mod(time,8.),f=0.,ribbon=0.,smoke=0.,layer=0.;
  float shear=atan(p.z,p.x)+yaw+4.9*log(r);
- float waving=sin(4.*shear-.82*time)+.45*sin(9.*shear+1.6*time);
+ float waving=sin(4.*shear-.82*time)*(1.-smoothstep(.4,1.2,wind))+.45*sin(9.*shear+1.6*time)*(1.-smoothstep(.2,.55,wind));
  h-=.24*waving*plasmaHeight;
  if(r>3.&&r<12.&&vortexCount>.5){
   vec2 disc=rot(p.xz,yaw);
@@ -201,7 +222,8 @@ vec3 fog(vec3 p,float ds,float part,float L,inout float tr){
   }
   p.xz=rot(disc,-yaw);
  }
- for(int k=0;k<2;k++){
+ float blur=smoothstep(.55,1.4,wind);
+ if(blur<1.)for(int k=0;k<2;k++){
   float blend=.5+(float(k)-.5)*cos(age*.39269908);
   vec2 parcel=flow(normalize(p.xz),r,age+8.*float(k));
   vec3 q=vec3(parcel*1.34,h*.87);
@@ -218,17 +240,20 @@ vec3 fog(vec3 p,float ds,float part,float L,inout float tr){
   layer+=blend*field(tmp*.4+1.48*billows);
   smoke+=blend*field(q*.55-billows+vec3(3.1,-.8,1.4));
  }
- float hot=exp(5.4*(f-.5)+1.85*(ribbon-.33)-.60*h*h);
- float edge=smoothstep(1.48,3.8,r)*(1.-smoothstep(10.,17.,r));
+ f=mix(f,.52,blur);ribbon=mix(ribbon,.34,blur);smoke=mix(smoke,.5,blur);layer=mix(layer,.5,blur);
+ weave=ribbon;
+ float spread=1.+.1*dh*dh;
+ float hot=exp(5.4*(f-.5)+1.85*(ribbon-.33)-.60*h*h/spread)*inversesqrt(spread);
  float g=1./max(.58,1.-doppler*.707*L*pow(max(3.,r),-1.5));
- float path=matter*hot*edge*part*min(ds,2.4);
+ float path=matter*hot*edge*part*min(ds,2.4*reach);
  float soot=smoothstep(.43,.75,smoke+.27*(layer-.5))*smoothstep(4.4,8.,r);
  soot*=absorption;
- float tau=path*(.056+.32*soot)+part*min(ds,2.)*.14*soot*exp(-.30*h*h)*edge;
+ float tau=path*(.056+.32*soot)+part*min(ds,2.*reach)*.14*soot*exp(-.30*h*h)*edge;
  float prev=tr;tr*=exp(-min(7.,tau));
  vec3 tint=mix(vec3(1.,.092,.018),vec3(1.,.56,.23),smoothstep(.19,.83,f+.19*(g-1.)));
  tint=mix(tint,vec3(.57,.81,1.),smoothstep(1.18,1.84,g+.32*(ribbon-.25)));
- float pulse=pow(max(0.,cos(shear*3.-time*1.95)),24.);
+ float loose=smoothstep(.25,.8,wind);
+ float pulse=mix(pow(max(0.,cos(shear*3.-time*1.95)),24.),.08,loose);
  float flare=pulse*pow(max(0.,sin(.87*time+2.*r)),8.);
  float radiance=pow(3.55/max(3.,r),2.65)*g*(.312+flare*1.28+.17*wake);
  float absorb=tau<.001?1.:(1.-exp(-tau))/tau;
@@ -236,19 +261,12 @@ vec3 fog(vec3 p,float ds,float part,float L,inout float tr){
  // Intermittent loops of plasma arch over the co-rotating disc.
  float arc=sin(2.*shear-.54*time);
  float height=1.98*arc+.54*sin(6.*shear+time*.28)+.46*(f-.5);
- float strand=exp(-abs(h-height)*5.7)*pow(max(0.,sin(3.*shear-.51*time)),6.);
- result+=fieldStrength*edge*strand*vec3(1.,.34,.067)*part*min(ds,.7)*(.32+.68*ribbon)*(.15+.45*pow(sin(.34*time+r*.39)*.5+.5,3.));
-  // Volumetric shafts and arcing, intermittent plasma prominences.
- float cycle=time*.54+1.4;
- float event=pow(max(0.,cos(cycle)),8.);
- float az=atan(p.z,p.x)+yaw-.34*time;
- float footprint=exp(-6.*abs(r-4.9-.76*sin(az*3.+time)));
- float loop=abs(h)-(.6+3.45*event)*cos(az*3.);
- float burst=event*footprint*exp(-2.8*abs(loop))*smoothstep(.15,.87,cos(az*3.));
- result+=burst8*erupt*burst*vec3(3.9,1.48,.57)*part*min(ds,1.2)*(.6+2.*ribbon);
- float shafts=pow(max(0.,cos(az*13.+.53*h+2.*smoke)),9.);
- result+=rays*edge*shafts*vec3(.99,.52,.24)*exp(-.51*abs(h)-.26*r)*part*min(ds,1.5)*(.13+.71*event)*(.39+ribbon);
- result*=mix(vec3(1.16,.65,.36),vec3(.62,1.02,1.8),smoothstep(.45,1.55,temperature)) * vec3(1.12,1.19,.93);
+ float strand=sheet(5.7,h-height-.5*dh,h-height+.5*dh)*pow(max(0.,sin(3.*shear-.51*time)),6.);
+ strand=mix(strand,.0095*(1.-smoothstep(1.4,3.,abs(h))),loose);
+ result+=fieldStrength*edge*strand*vec3(1.,.34,.067)*part*min(ds,.7*reach)*(.32+.68*ribbon)*(.15+.45*pow(sin(.34*time+r*.39)*.5+.5,3.));
+ // Volumetric shafts. Turned too far within one sample, they blend into their mean.
+ result+=edge*shafts(p,r,h,smoke,dh,da)*part*min(ds,1.5*reach)*(.39+ribbon);
+ result*=heatTint();
 
  return prev*result*(1.-immersion*.33);
 }
@@ -257,6 +275,30 @@ vec3 fog(vec3 p,float ds,float part,float L,inout float tr){
 // with frame dragging factored out to avoid the polar-coordinate singularity.
 uniform float spin;
 float radial(float u,float A,float B,float C){return u*(A+u*(1.5*B-2.*C*u));}
+// Intermittent plasma prominences: thin walls around the ring near r=4.9, met at most once per step.
+// a and b hold radius and height at both ends of the step, turn its change in azimuth.
+vec3 prominence(vec2 a,vec2 b,float az,float turn,float stepM){
+ float event=pow(max(0.,cos(time*.54+1.4)),8.);
+ if(event<.0005||erupt*burst8<=0.||max(a.x,b.x)<3.||min(a.x,b.x)>7.)return vec3(0.);
+ float dr=b.x-a.x,s=.5,wall=4.9;
+ for(int i=0;i<2;i++){
+  wall=4.9+.76*sin((az+s*turn-.34*time)*3.+time);
+  s=abs(dr)<.001?.5:clamp((wall-a.x)/dr,0.,1.);
+ }
+ float around=az+s*turn,r=mix(a.x,b.x,s),h=mix(a.y,b.y,s);
+ float shear=around+4.9*log(r);
+ h-=.24*plasmaHeight*(sin(4.*shear-.82*time)+.45*sin(9.*shear+1.6*time));
+ float lobe=cos((around-.34*time)*3.),d=.5*abs(b.y-a.y)*min(1.,.35/max(.001,abs(dr)));
+ float loop=abs(h)-(.6+3.45*event)*lobe;
+ float burst=event*sheet(6.,a.x-wall,b.x-wall)*sheet(2.8,loop-d,loop+d)*smoothstep(.15,.87,lobe)*(1.-smoothstep(3.9,4.6,abs(h)));
+ vec3 light=burst8*erupt*burst*vec3(3.9,1.48,.57)*min(stepM*r*r,2.4)*(.6+2.*weave);
+ return light*heatTint()*(1.-immersion*.33);
+}
+// Radius and height in units of the local thickness.
+vec2 station(vec3 n,float u){
+ float r=length(n.xz)/u;
+ return vec2(r,n.y/(u*(.059*r+.062)));
+}
 // Light in rgb, transmission in a.
 vec4 traverse(vec3 ray,vec3 from){
  // Resolve the wakes nearest to the moving camera with constant-distance samples.
@@ -299,22 +341,41 @@ vec3 haze(vec3 n,vec3 nextN,float u,float nextU,float twist,float drag,float ste
  vec3 sum=vec3(0.);
  float mid=.5*(u+nextU);
 #ifdef FOG_ONLY
- int sub=tier==2?3:2;
+ // Far out a step covers a long way and needs more samples.
+ int sub=tier==2?(mid>.2?2:3):(mid>.11?1:2);
 #else
  int sub=1;
 #endif
+ reach=tier==2?3.:2.;
  float spread=sub>1?1.:smoothstep(.0,.26,immersion)*(1.-smoothstep(.275,.33,mid));
  if(immersion>.00001&&mid<.33){
-  sub=tier==0?2:(tier==1?4:6);
+  sub=tier==0?2:(tier==1?4:6);reach=float(sub);
  }
- for(int part=0;part<6;part++){
-  if(part>=sub)break;
-  float phase=mix(start,end,mix(.5,(float(part)+.5)/float(sub),spread));
-  float uu=max(.03,mix(u,nextU,phase));
-  vec3 p=normalize(mix(n,nextN,phase))/uu;
-  p.xz=rot(p.xz,-twist-phase*drag);
-  sum+=fog(p,stepM/(uu*uu*float(sub)),end-start,L,tr);
+ float ua=max(.03,mix(u,nextU,start)),ub=max(.03,mix(u,nextU,end));
+ vec2 a=station(normalize(mix(n,nextN,start)),ua),b=station(normalize(mix(n,nextN,end)),ub);
+ float sweep=atan(n.x*nextN.z-n.z*nextN.x,dot(n.xz,nextN.xz))-drag,before=tr;
+ // Only the stretch inside the gas is sampled. Judged by its middle alone, a long step would
+ // count fully or not at all, which leaves lines where the disc is seen at a low angle.
+ // Along the chord both the height and the thickness change evenly.
+ vec2 thick=.059*vec2(a.x,b.x)+.062,y=vec2(a.y,b.y)*thick;
+ vec2 top=y-4.4*thick,low=-y-4.4*thick;
+ float enter=0.,leave=1.;
+ if(top.x>0.)enter=top.y<0.?top.x/(top.x-top.y):1.;else if(top.y>0.)leave=top.x/(top.x-top.y);
+ if(low.x>0.)enter=max(enter,low.y<0.?low.x/(low.x-low.y):1.);else if(low.y>0.)leave=min(leave,low.x/(low.x-low.y));
+ if(leave>enter){
+  vec2 ends=vec2(enter,leave),h=mix(y.xx,y.yy,ends)/mix(thick.xx,thick.yy,ends);
+  float share=(leave-enter)/float(sub);
+  for(int part=0;part<6;part++){
+   if(part>=sub)break;
+   float at=mix(enter,leave,mix(.5,(float(part)+.5)/float(sub),spread));
+   // From evenly spaced places on the chord back to the parameter of the step.
+   float phase=mix(start,end,at*ua/mix(ub,ua,at));
+   vec3 p=normalize(mix(n,nextN,phase))/max(.03,mix(u,nextU,phase));
+   p.xz=rot(p.xz,-twist-phase*drag);
+   sum+=fog(p,stepM/(ua*ub),(end-start)*share,L,abs(h.y-h.x)/float(sub),abs(sweep)*(end-start)*share,abs(sweep)*(end-start)*share+4.9*share*abs(b.x-a.x)/max(1.,min(a.x,b.x)),tr);
+  }
  }
+ sum+=(end-start)*mix(before,tr,.5)*prominence(a,b,atan(n.z,n.x)+yaw-twist+start*sweep,sweep*(end-start),stepM);
  return sum;
 }
 

@@ -71,7 +71,9 @@ npm run build
 
 Der Build erzeugt `index.html` aus `main8.js`, den GLSL-Shadern, den Oberflächenvorlagen und den Medien. `worlds7.glsl` berechnet die Landschaften und Spiegelungen. Die Laborregler dienen der künstlerischen Simulation.
 
-`lens8.glsl` wird zweimal übersetzt. Ein Durchgang berechnet den Nebel in halber Auflösung, getrennt nach Schichten vor, zwischen und hinter den Scheibenschnitten. Der zweite setzt diese Schichten in voller Auflösung mit Scheibe, Sternen und Photonenringen zusammen. Ohne Float-Rendertargets läuft beides in einem Durchgang.
+`lens8.glsl` wird zweimal übersetzt. Ein Durchgang berechnet den Nebel in halber Auflösung, getrennt nach Schichten vor, zwischen und hinter den Scheibenschnitten. Der zweite setzt diese Schichten in voller Auflösung mit Scheibe, Sternen und Photonenringen zusammen. Ohne Float-Rendertargets läuft beides in einem Durchgang. Jeder Schritt wird auf die Gasschicht zugeschnitten. Was sich innerhalb eines Schritts zu weit dreht, geht in seinen Mittelwert über, sonst entstünden Wellenmuster im Schatten.
+
+`ridge8.glsl` enthält das Gelände der Eislandschaft. `main8.js` berechnet daraus einmal pro Bild und Spalte die steilste Sichtlinie je Entfernung. `worlds7.glsl` findet den Boden darin mit einer binären Suche, statt jeden Bildpunkt einzeln abzuschreiten. Ohne Float-Rendertargets gilt der alte Weg.
 
 `events8.glsl` zeichnet den Himmel für Supernova, Pulsar und Wormhole. `star8.glsl` zeichnet den Stern des Star Eater, `orbit8.glsl` enthält die gemeinsame Bahn von Stern und Strom. Für das Wormhole wird die nächste Landschaft unter gespiegeltem Himmel ein zweites Mal gerendert, `portal8.glsl` setzt beide zusammen. `quasar8.glsl` berechnet die Scheibe des Quasars mit ihrem Staubwall als beleuchtetes Relief, `comet8.glsl` zeichnet Kopf und Schweife des Kometen.
 

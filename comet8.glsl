@@ -60,11 +60,14 @@ void main(){
   float clumps=mix(1.,(.30+1.15*smoothstep(.26,.70,knots)),smoothstep(.06,.35,a));
   // The hollow behind the head glows like embers.
   float hollow=exp(-sq((u-.34)/.20))*exp(-sq((a-.085)/.075));
-  float crust=soft(vec3(q*vec2(150.,95.)-vec2(0.,flow*30.),7.));crust=.6*crust+.4*soft(vec3(q*vec2(340.,210.)-vec2(0.,flow*66.),17.));
+  // Swirled and turned from layer to layer, or the cells of the noise would show as squares.
+  vec2 coal=q*vec2(210.,60.)-vec2(0.,flow*19.);
+  coal=turn(.35)*coal+.8*(vec2(soft(vec3(coal*.7,3.)),soft(vec3(coal*.7,29.)))-.5);
+  float crust=.36*soft(vec3(coal,7.))+.34*soft(vec3(turn(.4)*coal*2.3,17.))+.30*soft(vec3(turn(-.3)*coal*4.7,43.));
   vec3 dust=mix(mix(ember*vec3(.72,.62,.5),gold,.35+.5*t1),pale,young*.60);
   float side=.35+.65*smoothstep(.0,.55,u);
   col+=glowPower*cloudMass*dust*inside*front*streaks*clumps*side*(.15*reach+.85*young)*(1.-.80*hollow);
-  col+=glowPower*ember*inside*front*hollow*(.12+1.0*sq(smoothstep(.40,.80,crust)));
+  col+=glowPower*ember*inside*front*hollow*(.10+1.25*sq(smoothstep(.40,.74,crust)));
   // Hot rims of the round front.
   float left=exp(-sq((u-.035)/(.035+.05*sat(a*3.)))),right=exp(-sq((u-.88+.12*(t1-.5))/.06));
   col+=glowPower*front*pale*left*2.6*exp(-a*12.)*(.7+.6*t2);
