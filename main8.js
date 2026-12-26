@@ -171,7 +171,7 @@ const farPost=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].text
 const joined=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
 const farWeights=new Float32Array(6);
 Object.assign(U,{farScene:{value:farPost.texture},portal:{value:new T.Vector4(0,0,1,1)},eventPos:{value:new T.Vector2(0,.2)},
- nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},quasar:{value:new T.Vector4()},comet:{value:new T.Vector4(0,0,1,1)},quasarView:{value:new T.Vector4(0,0,1,0)},eventSky:{value:0},mirrored:{value:0},
+ nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},quasar:{value:new T.Vector4()},cometHead:{value:new T.Vector3(0,0,1)},cometTail:{value:new T.Vector4(0,1,0,0)},cometSide:{value:new T.Vector4(1,0,0,1)},voyage:{value:new T.Vector4(1,0,0,0)},cometNear:{value:0},quasarView:{value:new T.Vector4(0,0,1,0)},eventSky:{value:0},mirrored:{value:0},
  eater:{value:new T.Vector4(0,13,0,0)},tide:{value:new T.Vector4(0,1,1,0)}});
 const mirrorSky=mat(`varying vec2 st;uniform sampler2D universe;
 void main(){gl_FragColor=texture2D(universe,vec2(1.-st.x,st.y)).bgra;}`);
@@ -255,7 +255,7 @@ function finish(){
  if(!scene)return;
  placeGiant();
  if(profiled&&(worldWeights[4]>.0001||open&&nextWorld[activeWorld]===4))traceSkyline();
- draw(landscape,post);drawIce(post,worldWeights[5]);
+ draw(landscape,post);passInFront(post);drawIce(post,worldWeights[5]);
  const view=open?throughPortal():post;
  U.src.value=view.texture;draw(highlights,gleam[0]);
  draw(skylineGlow,spill[0]);
@@ -1518,6 +1518,11 @@ for(const row of [
 ])slider('fxLab',...row);
 const events=mat(eventSource),tidalStar=mat(starSource.replace('//ORBIT',orbitSource));
 const quasar=mat(quasarSource),comet=mat(cometSource);
+// Over the rings the comet passes in front, everywhere else it belongs to the sky.
+const cometFront=mat('#define FRONT\n'+toneSource+cometSource);
+cometFront.transparent=true;cometFront.depthWrite=cometFront.depthTest=false;cometFront.blending=T.CustomBlending;
+cometFront.blendSrc=T.OneFactor;cometFront.blendDst=T.OneMinusSrcAlphaFactor;cometFront.blendSrcAlpha=T.ZeroFactor;cometFront.blendDstAlpha=T.OneFactor;
+function passInFront(target){if(U.cometNear.value*fx[11]<.0001)return;gl.autoClear=false;draw(cometFront,target);gl.autoClear=true}
 for(const m of [quasar,comet]){m.transparent=true;m.blending=T.AdditiveBlending;m.depthWrite=m.depthTest=false}
 events.transparent=tidalStar.transparent=true;tidalStar.premultipliedAlpha=true;
 events.depthWrite=events.depthTest=tidalStar.depthWrite=tidalStar.depthTest=false;
@@ -1586,8 +1591,19 @@ function drawPhenomena(){
 }
 // Keeps a place on screen inside limit, easing over the last third of the way.
 function within(x,limit){const k=.7*limit,over=Math.abs(x)-k;return over<=0?x:Math.sign(x)*(k+.3*limit*Math.tanh(over/(.3*limit)))}
+// Path of the comet: time, place on screen (x in half widths) and distance. Among the stars it comes
+// in from afar, the view keeps up with it for a while, then it overtakes. Over land it crosses the sky.
+const chase=[[0,.60,.32,11],[4,.42,.22,4.6],[9,.05,.02,1.8],[16,-.42,-.16,1.1],[23,-.06,-.06,1.35],[30,-.42,-.17,1],[34.5,-.62,-.24,.72],[38,-1.5,-.62,.5],[41,-3.6,-1.6,.42],[44,-6,-2.7,.4]];
+const crossing=[[0,.72,.19,4.2],[6,.52,.15,2.2],[16,.18,.08,1.4],[26,-.28,.01,1.1],[35,-.78,-.04,1],[40,-1.25,-.09,1],[44,-1.8,-.15,1]];
+function follow(path,t){
+ let i=1;while(i<path.length-2&&t>path[i][0])i++;
+ const at=j=>path[Math.min(path.length-1,Math.max(0,j))],a=at(i-1),b=at(i),h=b[0]-a[0],u=Math.min(1,Math.max(0,(t-a[0])/h));
+ const value=(p,k)=>k===3?Math.log(p[3]):p[k],slope=(p,q,k)=>q[0]===p[0]?0:(value(q,k)-value(p,k))/(q[0]-p[0]);
+ return [1,2,3].map(k=>{const p=value(a,k),q=value(b,k),m=slope(at(i-2),b,k)*h,n=slope(a,at(i+1),k)*h;
+  return p+u*(m+u*(3*(q-p)-2*m-n+u*(2*(p-q)+m+n)))});
+}
 // Events run on their own clocks. Each repeats after a quiet end.
-const eventAge=new Float32Array(12),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46},crossingAt=46;
+const eventAge=new Float32Array(12),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46,comet:44},crossingAt=46;
 const nextWorld=[4,2,0,5,3,1];
 let starView=0,quasarTurn=0,quasarLift=0,lastYaw=0,lastTilt=.2,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
@@ -1634,12 +1650,30 @@ function updateEvents(dt){
   const light=fx[10]*glow*settings.groundLight*(.16+.85*burst);
   U.novaLight.value.x+=light;U.novaLight.value.y+=.68*light;U.novaLight.value.z+=.36*light;
  }
- // Comet: the head keeps low, the tail points up to the right and leans over on wide screens.
+ // Comet: a path in space. The tail trails behind the true motion, so it swings and bends with the path.
  {
-  const wide=U.res.value.x/U.res.value.y,sway=U.time.value,place=U.eventPos.value;
-  U.comet.value.set(within(place.x-Math.min(.70,.33*wide)*(.55+.45*free)+.012*sin(sway*.11),.5*wide-.07),within(place.y-.05*(1-free)+.016*sin(sway*.083+1),.42),1.24-.48*smooth(wide,.6,1.8)+.05*sin(sway*.057)+.5*U.bank.value,(.62+.33*free)*pow(U.zoom.value/.8,.65));
-  const light=fx[11]*glow*settings.groundLight*(.21+.02*sin(sway*1.7));
+  const wide=U.res.value.x/U.res.value.y,place=U.eventPos.value,age=eventAge[11],t=age%cycles.comet;
+  const at=s=>{const a=follow(chase,s),b=follow(crossing,s),mix=k=>b[k]+(a[k]-b[k])*free,z=exp(mix(2)),x=mix(0)*.5*Math.min(wide,2.2)+place.x;
+   // Until it leaves, the head stays inside the picture.
+   return new T.Vector3((x+(within(x,.5*wide-.05)-x)*(1-smooth(s,33,37)))*z,(mix(1)+place.y+.2*free)*z,z)};
+  const h=.2,head=at(t),next=at(t+h),before=at(Math.max(0,t-h)),step=t>h?h:t;
+  const lean=1.16-.46*smooth(wide,.6,1.8)+.5*U.bank.value,pace=.07+.57*free;
+  const camera=new T.Vector3(-cos(lean),-sin(lean),.30*sin(U.yaw.value)-.12*free).multiplyScalar(pace);
+  const speed=next.clone().sub(before).divideScalar(h+step).add(camera);
+  const pull=step<h?new T.Vector3():next.clone().add(before).addScaledVector(head,-2).divideScalar(h*h);
+  // Seen too much end on, the sheet of the tail would vanish.
+  const sight=head.clone().normalize(),tail=speed.clone().normalize().negate(),c=Math.min(.78,Math.max(-.3,tail.dot(sight)));
+  tail.addScaledVector(sight,-tail.dot(sight)).normalize().multiplyScalar(Math.sqrt(1-c*c)).addScaledVector(sight,c);
+  const side=tail.clone().cross(head).normalize(),size=(.62+.33*free)*pow(U.zoom.value/.8,.65);
+  const shown=smooth(t,0,2.2)*(1-smooth(t,41,43.5));
+  U.cometHead.value.copy(head).divideScalar(size);
+  U.cometTail.value.set(tail.x,tail.y,tail.z,within(.5*size*pull.dot(side)/speed.lengthSq(),.4));
+  U.cometSide.value.set(side.x,side.y,side.z,shown);
+  U.cometNear.value=worldWeights[2]+worldWeights[5];
+  U.voyage.value.set(cos(lean),sin(lean),age*pace/(.07+.57),free);
+  const light=fx[11]*glow*settings.groundLight*shown*(.21+.02*sin(U.time.value*1.7))*Math.min(1.5,pow(head.z,-.8));
   U.novaLight.value.x+=light;U.novaLight.value.y+=.80*light;U.novaLight.value.z+=.72*light;
+  place.x+=fx[11]*(within(head.x/head.z,.7*wide)-place.x);
  }
  // Pulsar: the magnetic axis turns on a cone that passes over the valley once per turn.
  {
