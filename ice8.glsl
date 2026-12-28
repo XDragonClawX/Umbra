@@ -47,7 +47,7 @@ void main(){
 #endif
 //FRAGMENT
 #ifdef DUST
-uniform float worlds[6];
+uniform float worlds[7];
 varying vec2 corner;varying vec3 glow;
 //TONE
 void main(){
@@ -56,7 +56,7 @@ void main(){
  gl_FragColor=vec4(grade(glow)*a*worlds[5],0.);
 }
 #else
-uniform float worlds[6],giantFlow;
+uniform float worlds[7],giantFlow;
 uniform vec3 giant,giantLight,novaLight;
 uniform vec4 giantView;
 uniform vec2 res;

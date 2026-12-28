@@ -2,7 +2,7 @@
 varying vec2 st;
 uniform sampler2D universe,noise;
 uniform highp sampler3D turbulence;
-uniform float time,tilt,yaw,pan,lift,bank,worlds[6],journeyLift;
+uniform float time,tilt,yaw,pan,lift,bank,worlds[7],journeyLift;
 uniform vec2 res,beacon;
 uniform vec4 ascent;
 uniform vec3 novaLight,beam;
@@ -293,6 +293,7 @@ vec3 frozen(vec2 p,vec3 bg){
  return col;
 }
 //GIANT
+//CLOUDS
 void main(){
  vec2 p=(st-.5)*res/res.y;
  vec3 bg=sky(st);
@@ -303,8 +304,9 @@ void main(){
  if(worlds[3]>.0001){cover=0.;col+=worlds[3]*shore(p,bg);ground+=worlds[3]*cover;}
  if(worlds[4]>.0001){cover=0.;col+=worlds[4]*frozen(p,bg);ground+=worlds[4]*cover;}
  if(worlds[5]>.0001){cover=0.;col+=worlds[5]*iceGiant(p,bg);ground+=worlds[5]*cover;}
+ if(worlds[6]>.0001){cover=0.;col+=worlds[6]*cloudSea(p,bg);ground+=worlds[6]*cover;}
  float halo=length((p-vec2(beacon.x,-.094))*vec2(1.,2.8));
  vec3 tint=vec3(1.,.45,.17)*(fx[1]+fx[2]+fx[5])+vec3(.09,.65,1.)*(fx[3]+fx[4]);
- col+=tint*groundLight*glowPower*(.37+.08*sin(streamClock*3.))*exp(-halo*9.)*(1.-worlds[0]-worlds[5]);
+ col+=tint*groundLight*glowPower*(.37+.08*sin(streamClock*3.))*exp(-halo*9.)*(1.-worlds[0]-worlds[5]-worlds[6]);
  gl_FragColor=vec4(col,ground);
 }

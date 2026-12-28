@@ -1,5 +1,5 @@
 import * as T from "three";
-import frag from './lens8.glsl';
+import lensSource from './lens8.glsl';
 const $=s=>document.querySelector(s), canvas=$('canvas'),gl=new T.WebGLRenderer({canvas,antialias:false});
 const quad=new T.Mesh(new T.PlaneGeometry(2,2)),cam=new T.OrthographicCamera(-1,1,1,-1,0,2);
 quad.frustumCulled=false;
@@ -66,11 +66,14 @@ import worldSource from './worlds7.glsl';
 import toneSource from './tone8.glsl';
 import giantSource from './giant8.glsl';
 import iceSource from './ice8.glsl';
+import cloudSource from './clouds8.glsl';
+const [,cloudBake,cloudShared,cloudMarch,cloudGather,cloudScene]=cloudSource.split(/\/\/(?:BAKE|SHARED|PASS|GATHER|SCENE)\r?\n/);
+const frag=lensSource.replace('//CLOUDS',cloudShared);
 import ridgeSource from './ridge8.glsl';
 // All pixels of a column look over the same stretch of ground. Its profile is worked out once per
 // column, as the steepest line of sight up to each depth, instead of marching every pixel.
 const profiled=levels[0].texture.type===T.HalfFloatType;
-const landscape=mat((profiled?'#define SKYLINE\n':'')+worldSource.replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//RIDGE',ridgeSource));
+const landscape=mat((profiled?'#define SKYLINE\n':'')+worldSource.replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//RIDGE',ridgeSource).replace('//CLOUDS',cloudShared+cloudScene));
 const profile=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,format:T.RedFormat,type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter}));
 Object.assign(U,{skyline:{value:profile[0].texture},ground:{value:profile[0].texture},reach:{value:1}});
 const sightLines=mat(`uniform sampler2D noise;uniform vec2 res;uniform float time,yaw,fx[12];uniform vec4 ascent;uniform int reach;varying vec2 st;
@@ -93,7 +96,7 @@ function traceSkyline(){
  U.skyline.value=profile[k].texture
 }
 const skyFrame=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
-const worldWeights=new Float32Array([0,0,0,0,1,0]);
+const worldWeights=new Float32Array([0,0,0,0,1,0,0]);
 U.universe={value:skyFrame.texture};
 U.worlds={value:worldWeights};
 U.journeyLift={value:0};
@@ -169,7 +172,7 @@ void main(){
 const farSky=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
 const farPost=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
 const joined=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
-const farWeights=new Float32Array(6);
+const farWeights=new Float32Array(7);
 Object.assign(U,{farScene:{value:farPost.texture},portal:{value:new T.Vector4(0,0,1,1)},eventPos:{value:new T.Vector2(0,.2)},
  nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},quasar:{value:new T.Vector4()},cometHead:{value:new T.Vector3(0,0,1)},cometTail:{value:new T.Vector4(0,1,0,0)},cometSide:{value:new T.Vector4(1,0,0,1)},voyage:{value:new T.Vector4(1,0,0,0)},cometNear:{value:0},quasarView:{value:new T.Vector4(0,0,1,0)},eventSky:{value:0},mirrored:{value:0},
  eater:{value:new T.Vector4(0,13,0,0)},tide:{value:new T.Vector4(0,1,1,0)}});
@@ -243,7 +246,55 @@ function drawIce(target,weight){
  icePlain.geometry.instanceCount=count;iceDust.geometry.instanceCount=[6000,14000,22000][tier];
  gl.autoClear=false;gl.setRenderTarget(target);gl.render(iceDust,cam);gl.render(icePlain,cam);gl.autoClear=true
 }
+// Sea of Clouds. The shapes are baked into a volume once, on the first visit. The clouds themselves are soft,
+// so they are marched at half size and enlarged under the sharp edge of the planet.
+const cloudShapes=new T.WebGL3DRenderTarget(128,128,128,{depthBuffer:false});
+{const t=cloudShapes.texture;t.wrapS=t.wrapT=t.wrapR=T.RepeatWrapping;t.minFilter=t.magFilter=T.LinearFilter}
+const [cloudFresh,...cloudPasts]=[0,1,2].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type}));
+Object.assign(U,{slice:{value:0},cloudShape:{value:cloudShapes.texture},cloudLayer:{value:null},cloudFresh:{value:cloudFresh.texture},cloudPast:{value:null},cloudJitter:{value:new T.Vector4()},cloudEyeWas:{value:new T.Vector3()},cloudViewWas:{value:new T.Vector4()},cloudEye:{value:new T.Vector3(0,2,0)},
+ cloudView:{value:new T.Vector4(0,.13,0,.17)},cloudSun:{value:new T.Vector3(0,0,.2)},cloudLight:{value:new T.Vector3()},cloudGlow:{value:new T.Vector3()},cloudCover:{value:0}});
+const cloudPass=mat(cloudShared+cloudMarch),cloudJoin=mat(cloudShared+cloudGather);let cloudsBaked=false,cloudFrame=0,cloudSeen=-9,finished=0;
+// Camera, lamp and colours. Runs before the sky, which leaves out what the clouds are going to hide.
+function placeClouds(){
+ const near=worldWeights[6]>.0001,open=U.portal.value.x>.0004||U.portal.value.y>.0005;
+ U.cloudCover.value=worldWeights[6]>.9999&&!open?1:0;
+ if(!near&&!open)return;
+ U.cloudEyeWas.value.copy(U.cloudEye.value);U.cloudViewWas.value.copy(U.cloudView.value);
+ const time=U.time.value,glow=settings.glowPower,ground=settings.groundLight,hole=fx[0]+fx[2]+fx[7],galaxy=fx[1]+fx[3]+fx[4]+fx[5],event=U.eventSky.value;
+ const pivot=[U.pan.value,U.lift.value],roll=U.bank.value;
+ U.cloudEye.value.set(.9*U.yaw.value+.05*time*.3,1.86+.35*smooth(U.tilt.value,.1,1.3),.085*time);
+ U.cloudView.value.set(pivot[0],pivot[1],roll,.165*U.zoom.value/.8);
+ // The lamp: black hole, galaxy or event, seen in the turned frame of the clouds.
+ const e=U.eventPos.value,b=U.beacon.value,turned=(x,y)=>{x-=pivot[0];y-=pivot[1];return [Math.cos(roll)*x+Math.sin(roll)*y,Math.cos(roll)*y-Math.sin(roll)*x]};
+ const total=Math.max(1e-4,hole+galaxy+event),[ex,ey]=turned(e.x,e.y),[gx,gy]=turned(b.x,b.y);
+ U.cloudSun.value.set((event*ex+galaxy*gx)/total,(event*ey+galaxy*gy)/total,.13);
+ const n=U.novaLight.value,flare=1+fx[7]*U.tide.value.w,L=U.cloudLight.value;
+ L.set(1.,.47,.15).multiplyScalar(1.7*hole*flare*glow*ground);
+ L.x+=2.2*n.x+glow*ground*(.95*(fx[1]+fx[5])+.10*(fx[3]+fx[4]));L.y+=2.2*n.y+glow*ground*(.50*(fx[1]+fx[5])+.62*(fx[3]+fx[4]));L.z+=2.2*n.z+glow*ground*(.22*(fx[1]+fx[5])+.80*(fx[3]+fx[4]));
+ const ring=.42*fx[9]*glow*ground;L.x+=.62*ring;L.y+=.78*ring;L.z+=ring;
+ U.cloudGlow.value.set(.006+.012*L.x,.019+.024*L.y,.052+.060*L.z);
+}
+function drawClouds(){
+ if(!cloudsBaked){
+  const bake=mat(cloudBake);
+  for(let i=0;i<128;i++){U.slice.value=(i+.5)/128;quad.material=bake;gl.setRenderTarget(cloudShapes,i);gl.render(quad,cam)}
+  bake.dispose();cloudsBaked=true
+ }
+ const {x,y}=U.res.value,k=Math.min(.6,Math.sqrt([200000,640000,1500000][tier]/(x*y)));
+ const w=Math.ceil(x*k),h=Math.ceil(y*k),fits=cloudFresh.width===w&&cloudFresh.height===h;
+ for(const t of [cloudFresh,...cloudPasts])t.setSize(w,h);
+ // After a cut there is nothing to build on, so the first frame gathers several samples at once.
+ const cut=!fits||finished-cloudSeen>1||U.cloudEye.value.distanceTo(U.cloudEyeWas.value)>.5,rounds=cut?6:1;cloudSeen=finished;
+ if(cut){U.cloudEyeWas.value.copy(U.cloudEye.value);U.cloudViewWas.value.copy(U.cloudView.value)}
+ for(let i=0;i<rounds;i++){
+  const n=++cloudFrame,part=(n,b)=>{let f=1,r=0;while(n){f/=b;r+=f*(n%b);n=Math.floor(n/b)}return r},j=n%16+1;
+  U.cloudJitter.value.set((part(j,2)-.5)/w,(part(j,3)-.5)/h,n*.61803%1,cut?i/(i+1):.88);
+  draw(cloudPass,cloudFresh);
+  U.cloudPast.value=cloudPasts[n%2].texture;draw(cloudJoin,cloudPasts[1-n%2]);U.cloudLayer.value=cloudPasts[1-n%2].texture
+ }
+}
 function finish(){
+ finished++;
  const plain=U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value);
  const open=U.portal.value.x>.0004||U.portal.value.y>.0005,scene=open||worldWeights[0]<.99999,whole=scene&&!plain&&$('#whole').checked;
  U.whole.value=whole?1:0;
@@ -255,6 +306,7 @@ function finish(){
  if(!scene)return;
  placeGiant();
  if(profiled&&(worldWeights[4]>.0001||open&&nextWorld[activeWorld]===4))traceSkyline();
+ if(worldWeights[6]>.0001||open&&nextWorld[activeWorld]===6)drawClouds();
  draw(landscape,post);passInFront(post);drawIce(post,worldWeights[5]);
  const view=open?throughPortal():post;
  U.src.value=view.texture;draw(highlights,gleam[0]);
@@ -1378,8 +1430,8 @@ $('#movie').onclick=async()=>{
  recorder.start(1000);$('#recording').hidden=false;$('#quality').disabled=true;$('#movie').textContent='Stoppen und speichern';menuState(false)
  }catch(err){recordingLock=false;$('#aspect8').disabled=false;size();stream?.getTracks().forEach(t=>t.stop());recorder=null;notify('Aufnahme fehlgeschlagen · '+err.message)}
 };
-const worldNames=['Deep Space','Last Horizon','Rings of Eternity','Silent Shore','Frozen World','Rings of Uranus'];
-const worldLabels=['Freier Weltraum','Planetenrand','Planetenringe','Ozean','Eislandschaft','Eisriese'];
+const worldNames=['Deep Space','Last Horizon','Rings of Eternity','Silent Shore','Frozen World','Rings of Uranus','Sea of Clouds'];
+const worldLabels=['Freier Weltraum','Planetenrand','Planetenringe','Ozean','Eislandschaft','Eisriese','Wolkenmeer'];
 const itinerary=[
  [0,3,'Silent Shore'],[150,4,'Frozen World'],[300,1,'Last Horizon'],[450,2,'Rings of Eternity'],
  [600,0,'Anflug'],[720,0,'Scheibendurchflug'],[840,3,'Heimkehr']
@@ -1408,7 +1460,7 @@ function timedWorld(prev,next,mix){
 // 3 Starfall Ocean, 5 Tree of Creation
 const hiddenFx=[3,5];
 // Each Dream chapter pairs a landscape and a phenomenon, with a shared dissolve.
-const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[0,10],[4,4],[0,7],[4,5],[4,8],[3,11],[2,0],[3,9],[5,0],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
+const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[0,10],[4,4],[0,7],[4,5],[4,8],[3,11],[2,0],[3,9],[5,0],[6,0],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
 const dreamCalm=92*dreamChapters.length,dreamLoop=dreamCalm+300;
 function dreamPair(channel,initial){
  const age=freeTime%dreamLoop;
@@ -1452,6 +1504,8 @@ function renderWorld(dt,beat){
  const cover=1-worldWeights[0];
  const originalBank=U.bank.value;
  const z=U.zoom.value,l=U.lift.value,p=U.pan.value;
+ // Above the clouds the horizon starts out tilted and slowly levels, black hole and all.
+ const sea=worldWeights[6];U.bank.value=originalBank*(1-.65*sea)-sea*(.11+.09*Math.cos(U.time.value*.075));
  U.zoom.value=z*(1-cover)+cover*(.8+.26*(z-.8));
  U.lift.value=l*(1-.75*cover)+.132*cover;
  U.pan.value=p*(1-.65*cover)+.105*worldWeights[2]-.2*worldWeights[5];
@@ -1481,8 +1535,8 @@ function setupWorlds(){
   const note=document.createElement('small');note.textContent=worldLabels[i];
   card.append(pic,label,note);card.onclick=()=>{
    pickWorld(i);
-   // The ice giant comes with its sun and in its own blue, not in the gold of the opening flight.
-   if(i===5&&$('#pairWorld').checked){pickFx(0);if(paletteIndex===8)palette(0)}
+   // The ice giant and the clouds come with their own light and colours, not in the gold of the opening flight.
+   if(i>=5&&$('#pairWorld').checked){pickFx(0);if(paletteIndex===8)palette(0)}
    menuState(false)
   };
   $('#worldCards').append(card)
@@ -1557,6 +1611,7 @@ function particles7(motes){
 }
 const filaments=particles7(false),motes7=particles7(true);
 function drawPhenomena(){
+ placeClouds();
  const mix=U.skyMix.value,event=U.eventSky.value,hole=fx[0]+fx[2]+fx[7],flare=fx[7]*U.tide.value.w;
  // The sun of the ice giant stands where the black hole would be.
  const covered=fx[0]>.99999&&worldWeights[5]>.99999;
@@ -1604,10 +1659,10 @@ function follow(path,t){
 }
 // Events run on their own clocks. Each repeats after a quiet end.
 const eventAge=new Float32Array(12),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46,comet:44},crossingAt=46;
-const nextWorld=[4,2,0,5,3,1];
+const nextWorld=[4,2,0,5,3,6,1];
 let starView=0,quasarTurn=0,quasarLift=0,lastYaw=0,lastTilt=.2,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
-function beyond(world,times){for(let i=0;i<times%6;i++)world=nextWorld[world];return world}
+function beyond(world,times){for(let i=0;i<times%7;i++)world=nextWorld[world];return world}
 function updateEvents(dt){
  if(dream){
   const [prev,next,,age]=dreamPair(1,selectedFx);

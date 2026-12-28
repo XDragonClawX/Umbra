@@ -1,6 +1,6 @@
 # UMBRA 8.0 · Abyssal Gravity
 
-Eine interaktive Three.js-Reise durch neun Phänomene und sechs Schauplätze mit neun Bildstilen und zwei Tonspuren.
+Eine interaktive Three.js-Reise durch neun Phänomene und sieben Schauplätze mit neun Bildstilen und zwei Tonspuren.
 
 ![Planetenrand, Planetenringe, Ozean und Eislandschaft](scenes/worlds.jpg)
 
@@ -44,6 +44,10 @@ Fünf Phänomene laufen als Schleife: Supernova 70, Star Eater 80, Pulsar 9, Wor
 
 Der sechste Schauplatz zeigt einen Eisriesen dicht über seinen dunklen Ringen, mit treibenden Eis- und Gesteinsbrocken und der Sonne im Gegenlicht. Mit „Original“ steht die Sonne an der Stelle des schwarzen Lochs. Die Wahl der Szene stellt „Original“ ein und ersetzt die Farbwelt Molten Gold durch die natürlichen Farben, solange „Passenden Schauplatz wählen“ aktiv ist. Andere Phänomene erscheinen links hinter dem Planeten. Journey besucht diese Szene nicht.
 
+## Sea of Clouds
+
+Der siebte Schauplatz schwebt dicht über einem geschlossenen Wolkenmeer. Das Phänomen am Himmel ist die Lampe: Die Akkretionsscheibe färbt die Wolkenränder golden, Supernova, Pulsar, Quasar und Komet beleuchten sie in ihrer eigenen Farbe und Stärke. Die Schatten bleiben blaugrau. Mit dem schwarzen Loch neigt sich der Horizont langsam zur Seite und richtet sich wieder auf. Journey besucht diese Szene nicht.
+
 ## Journey
 
 Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen gehen jeweils über 20 Sekunden ineinander über. Die Kapitelauswahl und die Zeitleiste erlauben direkte Sprünge.
@@ -58,7 +62,7 @@ Bei einfacher Geschwindigkeit umfasst ein Durchgang 900 Sekunden. Die Szenen geh
 | 12:00 | Scheibendurchflug |
 | 14:00 | Heimkehr zum Ozean |
 
-Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Zwölf Kapitel zeigen alle Phänomene des Menüs, die Ringe, den Eisriesen und den freien Weltraum. Im Kapitel des Wormhole wechselt der Schauplatz beim Durchflug. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 18:24 beginnt Into the Abyss mit Molten Gold. Nach 23:24 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
+Im Dream-Modus wechseln die Kombinationen aus Schauplatz und Phänomen alle 92 Sekunden mit einer Überblendung von 18 Sekunden. Dreizehn Kapitel zeigen alle Phänomene des Menüs, die Ringe, den Eisriesen, das Wolkenmeer und den freien Weltraum. Im Kapitel des Wormhole wechselt der Schauplatz beim Durchflug. Stile und Farbwelten folgen einem eigenen 46-Sekunden-Takt. Bei 19:56 beginnt Into the Abyss mit Molten Gold. Nach 24:56 kehrt Dream zu den Lichtfällen zurück. Die manuelle Szenenwahl beendet die automatische Reise.
 
 ## Entwicklung
 
@@ -78,6 +82,8 @@ Der Build erzeugt `index.html` aus `main8.js`, den GLSL-Shadern, den Oberfläche
 `events8.glsl` zeichnet den Himmel für Supernova, Pulsar und Wormhole. `star8.glsl` zeichnet den Stern des Star Eater, `orbit8.glsl` enthält die gemeinsame Bahn von Stern und Strom. Für das Wormhole wird die nächste Landschaft unter gespiegeltem Himmel ein zweites Mal gerendert, `portal8.glsl` setzt beide zusammen. `quasar8.glsl` berechnet die Scheibe des Quasars mit ihrem Staubwall als beleuchtetes Relief, `comet8.glsl` zeichnet Kopf und Schweife des Kometen.
 
 `giant8.glsl` berechnet Planet, Ringe und Sonne von Rings of Uranus als Teil von `worlds7.glsl`. `ice8.glsl` zeichnet davor bis zu 420 Brocken und 22.000 Staubkörner, die Grafikstufe bestimmt die Anzahl. Jeder Brocken ist ein Vielflächner, den der Shader als Schnitt mehrerer Ebenen berechnet. `tone8.glsl` enthält die gemeinsame Farbanpassung.
+
+`clouds8.glsl` enthält das Wolkenmeer. Beim ersten Besuch entsteht daraus eine 3D-Textur mit den Wolkenformen. Danach durchläuft ein Durchgang in verringerter Auflösung die Wolken und verfolgt von jeder Stelle aus das Licht zur Lampe. Ein zweiter verbindet das Ergebnis mit den vorigen Bildern und gleicht dabei den Flug der Kamera aus. Den Planetenrand zeichnet `worlds7.glsl` in voller Auflösung. Himmel, den die Wolken verdecken, berechnet `lens8.glsl` nicht.
 
 Landschaften werden in HDR gerendert. Danach folgen in `main8.js` Bloom, Tonwerte und Kantenglättung, zuletzt der Bildstil aus `art8.glsl`. Der Alphakanal von `worlds7.glsl` enthält die Abdeckung durch die Landschaft. Weiche Schatten im Tal berechnet nur die Stufe Cinematic.
 
