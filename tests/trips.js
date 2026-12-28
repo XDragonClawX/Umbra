@@ -12,7 +12,7 @@ try{
  await page.goto(pathToFileURL('dist/index.html').href,{waitUntil:'domcontentloaded'})
  await page.evaluate(()=>{window.ms=100;advance(ms);document.querySelector('#optimize').checked=false})
  await page.screenshot({path:'../mobile.png',timeout:90000})
- await page.evaluate(()=>{document.querySelector('#begin').click();advance(ms+=3000)})
+ await page.evaluate(()=>{document.querySelector('#selectTrip').value='beyond';document.querySelector('#begin').click();advance(ms+=3000)})
  await page.screenshot({path:'../flight.png',timeout:90000})
  await page.setViewportSize({width:400,height:225})
  for(const t of [32,150,272,394,517,613,755,766,791,867,995,1105,1193]){

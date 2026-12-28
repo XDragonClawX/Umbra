@@ -18,6 +18,10 @@ Danach liegt die Offline-Version in `dist/index.html`. Mit `npm run dev` entsteh
 
 ## Bedienung
 
+**[3D-Rundflug direkt starten](https://xdragonclawx.github.io/Umbra-Demo/#flight)** oder im Startmenü „Alle Welten · 3D“ wählen. Diese Reise besucht alle 15 Schauplätze auf einer geschlossenen Bahn in 15 Minuten. Ziehen schwenkt die Kamera während des Flugs, das Mausrad zoomt, ein Doppelklick stellt die geführte Blickrichtung wieder her. Über die Kapitel und die Zeitleiste sind direkte Sprünge möglich. Die automatische Fahrt selbst enthält keine Schnitte oder Szenenüberblendungen.
+
+Die 3D-Route führt über Silent Shore, Sea of Clouds und Last Horizon zu den Uranusringen. Es folgen Titan’s Silence, The Red Expanse, Broken Moon, Frozen World, Crystal Abyss und Rings of Eternity. Über Neptune’s Eye, Stellar Nursery, The Void und Deep Space erreicht die Kamera Eventide und kehrt zur Küste zurück.
+
 Über die Wortmarke oben links geht es zurück ins Hauptmenü. Die Startseite bietet eine Reiseauswahl, Erkunden, Dream und Studio. In Erkunden lassen sich Szenen und Phänomene kombinieren. Die Option „Passenden Schauplatz wählen“ abschalten, um die Landschaft beizubehalten. Mit der Maus ziehen, um die Kamera selbst zu führen. Das Scrollrad verändert den Zoom.
 
 | Taste | Funktion |
@@ -37,6 +41,7 @@ Die Adresszusätze `#journey`, `#dream`, `#abyss` und `#ascension` überspringen
 
 | Programm | Dauer | Verlauf |
 | --- | --- | --- |
+| Alle Welten · 3D | 15 min | Durchgehender Rundflug durch 15 Welten mit frei schwenkbarer Kamera |
 | Beyond Infinity | 20 min | Küste, Wolken, Atmosphäre, Uranus, Sternengeburt, Supernova, Wurmloch, Schwarzes Loch und Heimkehr |
 | Celestial Dreams | 30 min | Sechs ruhige Kapitel über Wasser, Kristallen und Wolken |
 | The Life of a Star | 10 min | Vom Gasnebel bis zum Pulsar |
@@ -52,6 +57,7 @@ In Dream wechseln Szenen und Phänomene alle 92 Sekunden. Nach dem letzten Kapit
 | Pfad | Inhalt |
 | --- | --- |
 | src/core | Three.js-Renderer, Kamerapfade, Texturen, Umgebungsgeräusche und Auflösungsbudget |
+| src/flight | Gemeinsames Koordinatensystem, Flugbahn, Perspektivkamera, Tiefenpuffer, Planeten, Ringe und Gelände |
 | src/journeys | Zeitachsen, Kapitel und Kamera-Interpolation |
 | src/worlds | Landschaften und Katalog |
 | src/phenomena | Himmelsereignisse, Zuordnung der Startwelten und Kometenbahn |
@@ -67,7 +73,9 @@ Die numerischen Positionen der alten Katalogeinträge bleiben für Shader und Fa
 
 `npm test` prüft Zeitachsen, Kamerawerte, Kataloge, Vorschaubilder und Auflösung. Nach dem Build laufen mit installiertem Edge zusätzlich `node tests/browser.js`, `node tests/trips.js` und `node tests/gallery.js`. Die Browserprüfungen schreiben Aufnahmen in das übergeordnete Verzeichnis. Mit der Umgebungsvariable `CARDS=1` ersetzt der Galerie-Test die neuen Vorschaubilder in assets. Danach erneut bauen.
 
-Die neuen Phänomene sind künstlerische Shaderdarstellungen. Die Reise verbindet Kamerabewegungen, Geländewechsel und Überblendungen. Sie bildet keinen durchgehend modellierten dreidimensionalen Kosmos ab. Bei schwacher Grafikleistung „Performance“ wählen und die automatische Auflösung aktiviert lassen. Aufnahmeformat und Bildrate hängen vom Browser und von der GPU ab.
+Mit `node tests/flight.js` lassen sich 47 feste Blickpunkte überprüfen. `node tests/flythrough.js` rendert die gesamte Bahn in 720 Zeitschritten in das Verzeichnis `../flythrough` und prüft die Kapitel sowie den Schleifenschluss.
+
+Im 3D-Flug berechnet die Kamera ihre Position und Orientierung ausschließlich aus der Flugzeit und dem manuellen Blickwinkel. Das Kapitel steuert die Anzeige und den Raumklang. Die Planeten und ihre Ringe werden durch Strahlschnitte in Weltkoordinaten berechnet, die Landschaften und Trümmer durch Dreiecksnetze. Beide verwenden denselben Tiefenpuffer. Größen und Entfernungen sind für den Rundflug verkürzt. Die Welten sind eigene räumliche Interpretationen der bisherigen Motive. Die früheren Reisen und Dream verwenden weiterhin ihre bisherigen Shader und Überblendungen. Bei schwacher Grafikleistung „Performance“ wählen und die automatische Auflösung aktiviert lassen. Aufnahmeformat und Bildrate hängen vom Browser und von der GPU ab.
 
 ## Veröffentlichung
 

@@ -1,3 +1,5 @@
+import {createFlight} from '../flight/Flight.js';
+import {voyage} from '../flight/track.js';
 import mirrorSkyShader from '../postprocessing/mirrorSky.glsl';
 import finalShader from '../postprocessing/final.glsl';
 import streakPassShader from '../postprocessing/streakPass.glsl';
@@ -269,7 +271,7 @@ function drawClouds(){
 function finish(){
  finished++;
  const plain=U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value);
- const open=U.portal.value.x>.0004||U.portal.value.y>.0005,scene=open||worldWeights[0]<.99999,whole=scene&&!plain&&$('#whole').checked;
+ const open=U.portal.value.x>.0004||U.portal.value.y>.0005,scene=!spatial()&&(open||worldWeights[0]<.99999),whole=scene&&!plain&&$('#whole').checked;
  U.whole.value=whole?1:0;
  if(scene){const {x,y}=U.res.value;skyFrame.setSize(x,y);post.setSize(x,y);
   for(const [chain,shift] of [[gleam,2],[spill,3]])chain.forEach((t,i)=>t.setSize(Math.max(1,x>>i+shift),Math.max(1,y>>i+shift)))}
@@ -948,6 +950,17 @@ function frame(now){
  }
  $('#seek').value=clock;$('#seek').style.setProperty('--pos',clock/duration()*100+'%');
  $('#stamp').textContent=route===FREE||route===JOURNEY&&shuffle?ts(freeTime)+' / ∞':ts(clock)+' / '+ts(duration());$('#chapter').value=Math.floor(clock/15);
+ if(spatial()){
+  const k=journeyIndex(clock),world=itinerary[k][1]
+  $('#journeyPart').value=k;selectedWorld=world;worldMenu(world)
+  worldWeights.fill(0);worldWeights[world]=1;sceneFade=1
+  fx.fill(0);fx[0]=1;fxFade=1;showFx(0)
+  U.focus.value=U.shutter.value=0
+  canvas.style.opacity='1'
+  ambience.update(audible&&playing&&$('#ambient').checked&&!document.hidden,level,worldWeights,fx,clock,world===0?1.5:.04,0)
+  render5(dt,0);if(photoJob)exportFrame(0)
+  return
+ }
  const beat=flight&&route===0?clock:0;
  const dive=(route<JOURNEY?1-fx[7]:1)*(flight?(route===JOURNEY?(program===programs.classic?windowed(clock,720,765,789,843):program===programs.beyond?windowed(clock,926,971,1008,1072):0):route===0?windowed(beat,36,49,52.6,61.8):route===4?.76+.17*Math.sin(clock*Math.PI/30):route===1?windowed(clock,52,74,79,89):0):0);
  U.focus.value=flight?Math.max(windowed(beat,15,21,26,32),dive*.37)*settings.focus5:0;
@@ -962,8 +975,10 @@ function frame(now){
 }
 function render5(dt,beat){
  const originalZoom=U.zoom.value;U.zoom.value*=settings.mass;
- placeGiant();
- drawPhenomena();
+ if(spatial()){
+  spatialRenderer??=createFlight(gl,U,mat,draw)
+  spatialRenderer(clock,look,levels[0])
+ }else{placeGiant();drawPhenomena()}
  for(let i=1;i<7;i++){U.src.value=levels[i-1].texture;draw(blur,levels[i])}
  draw(streakPass,glare);U.dt.value=resetExposure?10:dt;resetExposure=false;
  U.previous.value=meters[meterIndex].texture;meterIndex=1-meterIndex;draw(meter,meters[meterIndex]);
@@ -971,9 +986,15 @@ function render5(dt,beat){
 }
 
 canvas.onpointerdown=o=>{drag=o;canvas.setPointerCapture(o.pointerId)};
-canvas.onpointermove=o=>{if(!drag)return;manual();y-=(o.clientX-drag.clientX)*.005;e=T.MathUtils.clamp(e+(o.clientY-drag.clientY)*.004,.012,1.56);drag=o;dirty=true;select(-1)};
+canvas.onpointermove=o=>{if(!drag)return;
+ if(spatial()){
+  look[0]+=(o.clientX-drag.clientX)*.004
+  look[1]=T.MathUtils.clamp(look[1]+(o.clientY-drag.clientY)*.004,-1.45,1.45)
+  drag=o;dirty=true;return
+ }manual();y-=(o.clientX-drag.clientX)*.005;e=T.MathUtils.clamp(e+(o.clientY-drag.clientY)*.004,.012,1.56);drag=o;dirty=true;select(-1)};
 canvas.onlostpointercapture=()=>drag=null;
-canvas.onwheel=o=>{manual();select(-1);z=T.MathUtils.clamp(z*Math.exp(-o.deltaY*.001),.55,2.4);dirty=true};
+canvas.ondblclick=()=>{if(spatial()){look.splice(0,3,0,0,1);dirty=true}}
+canvas.onwheel=o=>{if(spatial()){look[2]=T.MathUtils.clamp(look[2]*Math.exp(-o.deltaY*.001),.78,2.4);dirty=true;return}manual();select(-1);z=T.MathUtils.clamp(z*Math.exp(-o.deltaY*.001),.55,2.4);dirty=true};
 function select(i){document.querySelectorAll('.view').forEach((b,j)=>b.classList.toggle('active',i===j))}
 document.querySelectorAll('.view').forEach((b,i)=>b.onclick=()=>{manual();select(i);e=[.16,.60,1.54][i];z=[1,.85,.66][i];y=Math.round(y/(2*Math.PI))*2*Math.PI;dirty=true});
 $('#play').onclick=()=>{playing=!playing;syncSound(true);$('#play').classList.toggle('paused',!playing);$('#play').title=playing?'Pause':'Abspielen'};
@@ -1115,10 +1136,12 @@ function blending(i){
  $('#blend').value=i;$('#blendControls').hidden=i<0;
 }
 $('#blend').onchange=()=>{if(dream)dreamOff();blending(+$('#blend').value);choose(styleIndex)};
+let spatialRenderer=null
+const look=[0,0,1],spatial=()=>route===JOURNEY&&program===voyage
 let program=programs.beyond,itinerary=program.chapters,stops=itinerary.map(c=>c[0]),shuffle=false;
 function setProgram(id){
  shuffle=id==='infinity';
- program=shuffle?generate(Date.now()):programs[id]||programs.beyond;
+ program=id==='voyage'?voyage:shuffle?generate(Date.now()):programs[id]||programs.beyond;
  itinerary=program.chapters;stops=itinerary.map(row=>row[0]);times[JOURNEY]=program.duration;
  $('#journeyPart').replaceChildren(...itinerary.map(([start,,name],i)=>new Option(ts(start)+' · '+name,i)));
  $('#program').value=id;
@@ -1142,7 +1165,7 @@ function syncJourneySound(){
 function launch(i){
  if(i>=JOURNEY)cycle(false);
  if(i===ABYSS){pickWorld(0,false);pickFx(0);if(!dream){blending(-1);choose(0);palette(8)}}
- if(i===JOURNEY){pickFx(0);syncJourneySound()}
+ if(i===JOURNEY){look.splice(0,3,0,0,1);pickFx(0);syncJourneySound()}
  if(i===ASCENSION&&!selectedFx){pickFx(1);pickWorld(4,false)}
  if(route===ASCENSION&&i!==ASCENSION)canvas.style.opacity=1;
  if(route>=JOURNEY&&i!==route)pickWorld(selectedWorld,false);
@@ -1154,6 +1177,7 @@ function launch(i){
 $('#restart').onclick=()=>{if(dream)dreamOff();launch(route);syncSound(true)};
 function path5(t){
  if(route===ABYSS)return abyssPose(t,base,smooth,windowed);
+ if(spatial())return [.2,1,0,0,0,0];
  if(route===JOURNEY)return program===programs.classic?journeyPose(t,base,windowed):pose(program,t,base);
  if(route===ASCENSION){
   const k=smooth(t,0,180),d=windowed(t,40,107,117,166);
@@ -1427,8 +1451,8 @@ function setupWorlds(){
   };
   $('#worldCards').append(card)
  });
- for(const [key,p] of Object.entries({...programs,infinity:{name:'Infinity',duration:0}}))$('#program').add(new Option(p.name+' · '+(p.duration?ts(p.duration):'∞'),key));
- setProgram('beyond');$('#program').onchange=e=>{setProgram(e.target.value);startJourney()};
+ for(const [key,p] of Object.entries({voyage,...programs,infinity:{name:'Infinity',duration:0}}))$('#program').add(new Option(p.name+' · '+(p.duration?ts(p.duration):'∞'),key));
+ setProgram('voyage');$('#program').onchange=e=>{setProgram(e.target.value);startJourney()};
  $('#journeyPart').onchange=e=>{seek(stops[+e.target.value]);e.target.blur()};
  $('#worldButton').onclick=()=>panel(4);$('#startJourney').onclick=startJourney;
  $('#journey').onclick=()=>{if(route===JOURNEY)launch(0);else startJourney()};
@@ -1745,10 +1769,11 @@ $('#aspect8').onchange=()=>{size();$('#aspect8').blur()};
 addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&e.key.toLowerCase()==='b'&&e.target.tagName!=='SELECT')startAbyss()});
 
 setupWorlds();describe();blending(-1);restore(load('last',null),true);listFavorites();
+if(!location.hash&&route!==JOURNEY){setProgram('voyage');routeBadge()}
 if(location.hash==='#abyss'||(!location.hash&&!load('last',null))){
  startAbyss();worldWeights.fill(0);worldWeights[0]=1;fx.fill(0);fx[0]=1;sceneFade=fxFade=1;
  entry=null;phase=fadeColor=0;updateArt(3);
-}else if(location.hash==='#ascension')ascend();else if(location.hash==='#journey')startJourney();else if(location.hash==='#dream')toggleDream();
+}else if(location.hash==='#ascension')ascend();else if(location.hash==='#journey'){setProgram('beyond');startJourney()}else if(location.hash==='#flight'){setProgram('voyage');startJourney()}else if(location.hash==='#dream')toggleDream();
 
 let sleepId
 $('#sleep').onchange=e=>{
