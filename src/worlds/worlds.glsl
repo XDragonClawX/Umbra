@@ -2,6 +2,7 @@
 varying vec2 st;
 uniform sampler2D universe,noise;
 uniform highp sampler3D turbulence;
+uniform float frontier[8],voyageHeight;
 uniform float time,tilt,yaw,pan,lift,bank,worlds[7],journeyLift;
 uniform vec2 res,beacon;
 uniform vec4 ascent;
@@ -38,11 +39,20 @@ float clouds(vec3 p){
  return v;
 }
 vec3 sky(vec2 uv){return texture2D(universe,clamp(uv,.001,.999)).rgb;}
+// Carry a single apparent limb through ocean, cloud and orbital projections.
+float cloudDistance;
+
 vec3 horizon(vec2 p,vec3 bg){
  float radius=1.65+.27*cos(.045*time);
  vec2 center=vec2(-.21+.17*sin(yaw),-radius-.103-.18*journeyLift+.048*sin(.078*time));
  vec2 v=rot(-.11-.08*sin(yaw))*p-center;
  float height=length(v)-radius;
+ float join=smoothstep(.0,.45,worlds[6]);
+ if(join>0.){
+  float target=max(.12,radius+cloudDistance);
+  v=normalize(v)*mix(length(v),target,join);
+  height=length(v)-radius;
+ }
  float sun=exp(-sq((v.x-.32)*2.1));
  vec3 air=vec3(.07,.39,.98)*(.75+.25*sun);
  vec3 halo=air*(.67*exp(-abs(height)*64.)+.22*exp(-abs(height)*12.));
@@ -58,12 +68,15 @@ vec3 horizon(vec2 p,vec3 bg){
  float veil=clouds(mass);
  float billow=smoothstep(.405,.65,veil+.26*(warp-.5));
  float relief=clouds(mass+vec3(.16,.18,-.12));
+ float shadow=clouds(mass+vec3(.43,.37,-.31));
  float land=smoothstep(.51,.57,clouds(q*6.+8.));
  float dusk=smoothstep(-.4,.51,normal.x-.65*normal.z+.3);
  float sparkle=pow(sat(dot(normal,normalize(vec3(.24,.91,.36)))),90.);
  vec3 col=mix(vec3(.009,.042,.105),vec3(.041,.085,.098),land);
  col+=vec3(.97,.53,.19)*sparkle*.68;
- col=mix(col,vec3(.54,.72,.92)*(.48+1.6*(veil-relief)+.4*veil),billow);
+ col*=1.-.47*smoothstep(.43,.62,shadow);
+ col=mix(col,vec3(.54,.72,.92)*max(.12,.48+1.6*(veil-relief)+.4*veil),billow);
+ col+=vec3(.026,.078,.18)*pow(1.-normal.z,4.);
  col*=mix(vec3(.07,.14,.29),vec3(1.25,1.02,.92),dusk);
  float lights=land*(1.-dusk)*pow(vol(q*740.),8.)*smoothstep(.48,.6,vol(q*72.));
  col+=vec3(1.,.52,.11)*lights*2.*(1.-billow);
@@ -137,13 +150,17 @@ float coast(vec2 p,float t){
 }
 vec3 shore(vec2 p,vec3 bg){
  float line=.094+.008*sin(time*.63);
- float y=p.y+line;
+ float y=mix(p.y+line,cloudDistance,smoothstep(.0,.42,worlds[6]));
+ // Suppress tiny far-field glints below the pixel footprint.
+ float haze=exp(-abs(y)*27.);
  float horizonGlow=exp(-abs(y)*18.);
  float coastHeight=coast(p,.07*sin(yaw))*smoothstep(.09,.72,abs(p.x))-.012;
  if(y>=0.){
   cover=1.-smoothstep(coastHeight-.002,coastHeight+.002,y);
   vec3 col=mix(bg,vec3(.024,.043,.074)*(1.+novaLight*2.),cover);
-  return col+grade(vec3(.43,.29,.2)*horizonGlow*(.56+.6*fb(p*9.+time*.044)));
+  vec3 air=mix(vec3(.21,.32,.49),vec3(.86,.43,.19),sat(novaLight.r*1.45));
+  float mist=fb(vec2(p.x*3.+time*.014,p.y*16.));
+  return col*(1.-.67*haze)+grade(air*horizonGlow*(.43+.58*mist));
  }
  cover=.9;
  vec3 ray=normalize(vec3(p.x,y,1.));
@@ -174,12 +191,21 @@ vec3 shore(vec2 p,vec3 bg){
  }
  vec3 ref=reflect(ray,normal);
  vec2 mirror=vec2(ref.x,max(.008,ref.y))/max(.25,ref.z);
- vec3 reflected=sky(.5+vec2(mirror.x,mirror.y-line)*vec2(res.y/res.x,1.));
- float fresnel=.07+.85*pow(1.-sat(dot(-ray,normal)),3.);
+ vec3 reflected;
+ // Schlick approximation with dielectric water reflectance at normal incidence.
+ float fresnel=.0204+.9796*pow(1.-sat(dot(-ray,normal)),5.);
+ float footprint=dist*dist/res.y;
+ float unresolved=smoothstep(.35,5.,footprint);
+ vec2 uv=.5+vec2(mirror.x,mirror.y-line-voyageHeight)*vec2(res.y/res.x,1.);
+ vec2 spread=vec2(1.6*res.y/res.x,1.)*(.002+.016*unresolved);
+ reflected=(2.*sky(uv)+sky(uv+spread)+sky(uv-spread)+sky(uv+vec2(-spread.x,spread.y))+sky(uv+vec2(spread.x,-spread.y)))/6.;
  vec3 col=rings*vec3(.03,.34,.57)+reflected*(.22+.71*fresnel)*vec3(.94,.92,1.);
- float wake=fb(pos*2.+time*.13);
- float plankton=smoothstep(.55,.86,wake+elev*1.98)*smoothstep(.02,.25,-y);
- col+=vec3(.55,.74,.87)*smoothstep(.08,.27,length(slope))*smoothstep(.06,.38,-p.y)*smoothstep(.42,.75,fb(pos*21.+time*.27));
+ float wake=fbFine(pos*2.+time*.13,.5*footprint);
+ vec3 depthTint=mix(vec3(.003,.018,.034),vec3(.008,.088,.104),smoothstep(-.06,.08,elev));
+ col+=depthTint*(1.-fresnel)*(.54+.46*wake)*(1.+novaLight);
+ col=mix(col,vec3(.06,.091,.13)+.043*novaLight,.8*haze);
+ float plankton=mix(.22,1.,frontier[5])*smoothstep(.55,.86,wake+elev*1.98)*smoothstep(.02,.25,-y);
+ col+=vec3(.31,.44,.53)*smoothstep(.00,.08,elev)*smoothstep(.08,.27,length(slope))*smoothstep(.06,.38,-y)*smoothstep(.38,.67,fbFine(pos*12.+time*.27,footprint*4.));
  col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow*(1.-.6*(fx[6]+fx[8]+fx[10]+fx[11]))+novaLight*(vec3(.02,.06,.09)+.16*pow(sat(normal.z*-1.6+.32),2.)*exp(-sq((p.x-eventPos.x)*2.2))));
  return col;
 }
@@ -299,6 +325,8 @@ vec3 frozen(vec2 p,vec3 bg){
 void main(){
  vec2 p=(st-.5)*res/res.y;
  vec3 bg=sky(st);p.y+=voyageHeight;
+ cloudDistance=0.;
+ if(worlds[6]>.0)cloudDistance=1.18*aboveEdge(cloudRay(cloudScreen(st,res)));
  vec3 col=worlds[0]*bg;
  float ground=0.;
  if(worlds[1]>.0001){cover=0.;col+=worlds[1]*horizon(p,bg);ground+=worlds[1]*cover;}

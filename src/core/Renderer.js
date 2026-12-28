@@ -9,6 +9,7 @@ import skylineGlowShader from '../postprocessing/skylineGlow.glsl';
 import highlightsShader from '../postprocessing/highlights.glsl';
 import {keys,tourAt,abyssPose} from './Camera.js';
 import {tex} from './Textures.js';
+import {transition,eventTime} from '../journeys/transition.js';
 import {adapt,resolution} from './Quality.js';
 import {navigation} from '../ui/navigation.js';
 import {atmosphere} from './Audio.js';
@@ -183,8 +184,11 @@ function icePieces(dust){
 const icePlain=icePieces(false),iceDust=icePieces(true);
 function placeGiant(fit=1){
  const {x,y}=U.res.value,wide=smooth(x/y,.6,1.7),time=U.time.value,focal=1.2;
- const swing=.055*Math.sin(time*.05)+.06*Math.sin(U.yaw.value),size=(.345+.055*wide)*Math.min(1.04,U.zoom.value/.8)*fit;
- const C=U.giant.value.set(.094+.17*wide+swing,.062+.018*Math.sin(time*.037),focal).normalize().multiplyScalar(Math.sqrt(1+(focal/size)**2));
+ // Pull the planet and the ring plane toward the observer together.
+ const journey=route===JOURNEY&&program===programs.beyond;
+ const distant=journey?1-transition(clock-360,26)+transition(clock-470,30):0;
+ const swing=.055*Math.sin(time*.05)+.06*Math.sin(U.yaw.value),size=(.345+.055*wide)*Math.min(1.04,U.zoom.value/.8)*fit*(1-.82*distant);
+ const C=U.giant.value.set(.094+.17*wide+swing+distant*(.32+.31*wide),.062+.018*Math.sin(time*.037),focal).normalize().multiplyScalar(Math.sqrt(1+(focal/size)**2));
  const height=.31+.06*Math.sin(time*.043)+.20*smooth(U.tilt.value,.1,1.3),N=U.ringUp.value;
  const roll=.37-.10*wide+.04*Math.sin(time*.031);
  // Tip the plane until it passes below the camera at this height and through the planet.
@@ -230,13 +234,15 @@ function placeClouds(){
  const time=U.time.value,glow=settings.glowPower,ground=settings.groundLight,hole=fx[0]+fx[2]+fx[7],galaxy=fx[1]+fx[3]+fx[4]+fx[5],event=U.eventSky.value;
  const pivot=[U.pan.value,U.lift.value],roll=U.bank.value;
  U.cloudEye.value.set(.9*U.yaw.value+.05*time*.3,1.86+(program===programs.beyond&&route===JOURNEY?1.2*smooth(clock,125,255):0)+.35*smooth(U.tilt.value,.1,1.3),.085*time);
- U.cloudView.value.set(pivot[0],pivot[1],roll,.165*U.zoom.value/.8);
+ const rising=route===JOURNEY&&program===programs.beyond;
+ const departure=rising?.18*transition(clock-192,65):0;
+ U.cloudView.value.set(pivot[0],pivot[1],roll,.165*U.zoom.value/.8+U.voyageHeight.value*1.52+departure);
  // The lamp: black hole, galaxy or event, seen in the turned frame of the clouds.
  const e=U.eventPos.value,b=U.beacon.value,turned=(x,y)=>{x-=pivot[0];y-=pivot[1];return [Math.cos(roll)*x+Math.sin(roll)*y,Math.cos(roll)*y-Math.sin(roll)*x]};
  const external=U.cosmos.value.reduce((sum,w)=>sum+w,0),total=Math.max(1e-4,hole+galaxy+event+external),[ex,ey]=turned(e.x,e.y),[gx,gy]=turned(b.x,b.y);
  U.cloudSun.value.set((event*ex+galaxy*gx+external*.07*Math.sin(U.yaw.value))/total,(event*ey+galaxy*gy+external*.035)/total,.13);
  const n=U.novaLight.value,flare=1+fx[7]*U.tide.value.w,L=U.cloudLight.value;
- L.set(1.,.47,.15).multiplyScalar(1.7*hole*flare*glow*ground);
+ L.set(1.,.47,.15).multiplyScalar(1.7*Math.max(0,hole-worldWeights[5])*flare*glow*ground);
  L.x+=2.2*n.x+glow*ground*(.95*(fx[1]+fx[5])+.10*(fx[3]+fx[4]));L.y+=2.2*n.y+glow*ground*(.50*(fx[1]+fx[5])+.62*(fx[3]+fx[4]));L.z+=2.2*n.z+glow*ground*(.22*(fx[1]+fx[5])+.80*(fx[3]+fx[4]));
  const ring=.42*fx[9]*glow*ground;L.x+=.62*ring;L.y+=.78*ring;L.z+=ring;
  U.cloudGlow.value.set(.006+.012*L.x,.019+.024*L.y,.052+.060*L.z);
@@ -271,7 +277,6 @@ function finish(){
  if(plain||whole)draw(final,target);
  else {draw(final,plate);draw(artistic,target)}
  if(!scene)return;
- placeGiant();
  if(profiled&&(worldWeights[4]>.0001||open&&nextWorld[activeWorld]===4))traceSkyline();
  if(worldWeights[6]>.0001||open&&nextWorld[activeWorld]===6)drawClouds();
  draw(landscape,post);passInFront(post);drawIce(post,worldWeights[5]);
@@ -957,6 +962,7 @@ function frame(now){
 }
 function render5(dt,beat){
  const originalZoom=U.zoom.value;U.zoom.value*=settings.mass;
+ placeGiant();
  drawPhenomena();
  for(let i=1;i<7;i++){U.src.value=levels[i-1].texture;draw(blur,levels[i])}
  draw(streakPass,glare);U.dt.value=resetExposure?10:dt;resetExposure=false;
@@ -1348,7 +1354,7 @@ function dreamPair(channel,initial){
  if(age>=dreamCalm)return [0,0,1];
  const step=Math.floor(age/92),k=step%dreamChapters.length;
  const prev=(!step&&freeTime>=dreamLoop)?0:step?dreamChapters[(k+dreamChapters.length-1)%dreamChapters.length][channel]:initial;
- return [prev,dreamChapters[k][channel],smooth(age%92,0,18),age%92]
+ return [prev,dreamChapters[k][channel],transition(age%92,18),age%92]
 }
 function updateWorld(dt){
  U.journeyLift.value=0;U.voyageHeight.value=0;
@@ -1357,9 +1363,12 @@ function updateWorld(dt){
   let next=itinerary[k][1],prev=k?itinerary[k-1][1]:next;
   if(program===programs.beyond&&clock>=766&&clock<840)next=4;
   if(program===programs.beyond&&clock>=840&&clock<860)prev=4;
-  timedWorld(prev,next,smooth(clock,start,start+20));
+  timedWorld(prev,next,transition(clock-start,20));
   U.journeyLift.value=program===programs.classic?smooth(clock,325,470):program===programs.beyond?smooth(clock,170,345):0;
-  if(program===programs.beyond)U.voyageHeight.value=.13*windowed(clock,57,125,231,342);
+  if(program===programs.beyond){
+   U.voyageHeight.value=.145*windowed(clock,57,137,175,229);
+   U.journeyLift.value+=1.84*transition(clock-333,42);
+  }
   selectedWorld=next;sceneFade=1;
   $('#journeyPart').value=k;
  }else if(dream){
@@ -1369,8 +1378,8 @@ function updateWorld(dt){
  }else if(route===ASCENSION){
   timedWorld(selectedWorld,0,smooth(clock,76,114));sceneFade=1
  }else if(sceneFade<1){
-  sceneFade=Math.min(1,sceneFade+dt/1.65);
-  const a=smooth(sceneFade,0,1);
+  sceneFade=Math.min(1,sceneFade+dt/2.6);
+  const a=transition(sceneFade,1);
   worldWeights.forEach((v,j)=>worldWeights[j]=sceneFrom[j]*(1-a)+(j===selectedWorld?a:0));
   dirty=sceneFade<1||dirty;
  }
@@ -1492,7 +1501,8 @@ function drawPhenomena(){
  placeClouds();
  const mix=U.skyMix.value,event=U.eventSky.value,hole=fx[0]+fx[2]+fx[7],flare=fx[7]*U.tide.value.w;
  // The sun of the ice giant stands where the black hole would be.
- const covered=fx[0]>.99999&&worldWeights[5]>.99999;
+ // Original belongs to the giant's sun during a paired fade, not to the distant lens.
+ const covered=worldWeights[5]>.00001&&fx[0]<=worldWeights[5]+.00001&&fx[2]+fx[7]<.00001;
  if(mix<.99999&&hole>.00001&&!covered){
   // A swallowed star makes the disc and the photon rings flare up.
   const calm=[U.matter.value,U.crown.value,U.rays.value];
@@ -1530,18 +1540,19 @@ function within(x,limit){const k=.7*limit,over=Math.abs(x)-k;return over<=0?x:Ma
 // Events run on their own clocks. Each repeats after a quiet end.
 const eventAge=new Float32Array(phenomenonNames.length),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46,comet:44},crossingAt=46;
 const nextWorld=[4,2,0,5,3,6,1,6,4,3,2,5,3,0,1];
-U.cosmos={value:fx.subarray(12)};U.ages={value:eventAge.subarray(12)};
+U.eclipseTrack={value:-1};U.cosmos={value:fx.subarray(12)};U.ages={value:eventAge.subarray(12)};
 const cosmos=mat(cosmosSource);
-cosmos.transparent=true;cosmos.blending=T.AdditiveBlending;cosmos.depthTest=cosmos.depthWrite=false;
+cosmos.transparent=true;cosmos.blending=T.NormalBlending;cosmos.depthTest=cosmos.depthWrite=false;
 let starView=0,quasarTurn=0,quasarLift=0,lastYaw=0,lastTilt=.2,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
 function beyond(world,times){for(let i=0;i<times%7;i++)world=nextWorld[world];return world}
 const warm9=new T.Vector3(.65,.27,.09),cold9=new T.Vector3(.09,.34,.68);
 function updateEvents(dt){
+ U.eclipseTrack.value=route===JOURNEY&&program===programs.beyond&&clock>=240&&clock<=380?clock-240:-1;
  if(route===JOURNEY){
   const k=journeyIndex(clock),row=itinerary[k];
-  if(k)eventAge[itinerary[k-1][3]]=clock-itinerary[k-1][0];
-  eventAge[row[3]]=clock-row[0];if(program===programs.beyond&&row[3]===9)eventAge[9]=Math.min(63,eventAge[9]);
+  if(k)eventAge[itinerary[k-1][3]]=eventTime(itinerary,k-1,clock);
+  eventAge[row[3]]=eventTime(itinerary,k,clock);if(program===programs.beyond)eventAge[9]=Math.min(63,eventAge[9]);
  }else if(dream){
   const [prev,next,,age]=dreamPair(1,selectedFx);
   if(age!==undefined){eventAge[prev]=92+age;eventAge[next]=age}
@@ -1651,13 +1662,13 @@ function pickFx(i,pair=false){
 function updatePhenomena(dt){
  if(playing)U.streamClock.value+=dt*speed*settings.dilation*settings.flowRate;
  if(route===JOURNEY){
-  const k=journeyIndex(clock),row=itinerary[k],a=smooth(clock-row[0],0,9),prev=itinerary[Math.max(0,k-1)][3];
+  const k=journeyIndex(clock),row=itinerary[k],a=transition(clock-row[0],20),prev=itinerary[Math.max(0,k-1)][3];
   selectedFx=row[3];fx.fill(0);fx[prev]=1-a;fx[selectedFx]+=a;showFx(a<.5?prev:selectedFx);fxFade=1
  }else if(dream){
   const [prev,next,a]=dreamPair(1,selectedFx);
   fx.fill(0);fx[prev]=1-a;fx[next]+=a;showFx(a<.5?prev:next)
  }else if(fxFade<1){
-  fxFade=Math.min(1,fxFade+dt/2.3);let a=smooth(fxFade,0,1);
+  fxFade=Math.min(1,fxFade+dt/2.6);let a=transition(fxFade,1);
   fx.forEach((v,j)=>fx[j]=oldFx[j]*(1-a)+(j===selectedFx?a:0));dirty||=fxFade<1
  }
  // Let Dream drift through the falls and back before the next scene change.

@@ -1,6 +1,6 @@
 // Additional landscapes in the same HDR space as shore and frozen.
 uniform float cosmos[8];
-uniform float frontier[8],quietMode,voyageHeight;
+uniform float quietMode;
 vec3 moon9(vec2 p,float r,vec3 rock){
  float d=length(p)/r;
  vec3 N=vec3(p/r,sqrt(max(0.,1.-d*d)));
@@ -21,12 +21,18 @@ vec3 front9(int i,vec2 p,vec3 bg){
   for(int j=0;j<20;j++){
    if(j>=steps)break;
    vec3 q=ray*(2.+float(j)*26./float(steps))+vec3(3.*yaw,1.,time*.24);
-   float g=vol(q*1.6)+.45*vol(q*3.2)+.18*vol(q*8.);
-   float a=smoothstep(.72,1.3,g)*1.48/float(steps);
+   q+=1.65*(vec3(vol(q*.45),vol(q*.45+17.),vol(q*.45+38.))-.5);
+   float g=vol(q*1.38)+.45*vol(q*3.2)+.18*vol(q*8.);
+   float a=1.-exp(-smoothstep(.71,1.31,g)*2.65/float(steps));
    vec3 tint=mix(vec3(.045,.31,.52),vec3(.92,.19,.09),smoothstep(.26,.65,vol(q*.63)));
-   sum+=trans*a*tint*(.32+2.*smoothstep(.82,1.45,g));trans*=1.-a;
+   float rim=smoothstep(.67,.96,g)*(1.-smoothstep(.93,1.21,g));
+   float dust=smoothstep(.89,1.27,g);
+   float ion=vol(q*1.8+vec3(9.,3.,1.));
+   vec3 line=mix(tint,vec3(.63,.78,1.),.43*smoothstep(.51,.81,ion));
+   sum+=trans*a*line*(.09+.64*rim+.25*vol(q*.7+52.)+.68*pow(ion,5.));
+   trans*=1.-a*(.74+.26*dust);
   }
-  cover=.35*(1.-trans);return bg*(.42+.58*trans)+sum*light;
+  cover=.35*(1.-trans);return bg*(.18+.82*trans)+sum*sqrt(light);
  }
  if(i==6){
   float d=length(p-vec2(.21,.08));
@@ -70,7 +76,7 @@ vec3 front9(int i,vec2 p,vec3 bg){
  }
  if(i==3){
   for(int j=0;j<13;j++){
-   float k=float(j),z=fract(k*.618+time*.008),r=.012+.067*z*z;
+   float k=float(j),z=.5-.5*cos(6.283185*(k*.618+time*.004)),r=.012+.067*z*z;
    vec2 q=p-vec2((n(vec2(k,47.))-.5)*1.72+.12*sin(k+drift)*z,.34*n(vec2(k,36.))-.08+.05*cos(k+drift));
    q=rot(k+t*.03)*q;
    if(length(q)<r*(.7+.3*n(q/r*4.+k)))c=moon9(q,r,hue)*light;
