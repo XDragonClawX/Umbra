@@ -1,0 +1,49 @@
+
+:root{--accent:#ffce94}button,select{touch-action:manipulation}
+header section{cursor:pointer}header b,header svg,#artbar svg{color:var(--accent)}
+#studio{width:min(510px,94vw);background:#0b0e16e8;backdrop-filter:blur(26px);border:1px solid #ffffff24}
+#studio #worldCards img,#studio #fxcards img{height:auto;aspect-ratio:16/9}
+#worldCards button,#fxcards button{overflow:hidden}
+#studio #worldCards button[aria-pressed=true],#studio #fxcards button[aria-pressed=true]{border-color:var(--accent)}
+#tabs{flex-wrap:wrap;background:#10121af5}#tabs button{flex:auto}
+#studio input{accent-color:var(--accent)}
+body.landing>:not(canvas):not(#home){display:none!important}
+.landing canvas{transform:translateX(16vw);mask-image:linear-gradient(90deg,transparent,#000 29%);pointer-events:none}
+#home:not([hidden]){position:fixed;inset:0;display:flex;align-items:center;padding:5vh 8vw 8vh;background:linear-gradient(90deg,#030409 0%,#030409ab 27%,transparent 59%),linear-gradient(0deg,#020309c9,transparent 30%);overflow:auto;z-index:20}
+#home .hero{width:clamp(284px,31vw,480px)}
+#home .edition{display:flex;align-items:center;gap:15px;letter-spacing:3.5px;font:500 10px 'Segoe UI',sans-serif;letter-spacing:3px;color:#ffdaa7}
+#home .edition svg{width:41px;height:41px;fill:none;stroke:currentColor;stroke-width:1.55}
+#home h1{font:300 clamp(54px,6.65vw,112px)/1.07 'Segoe UI Light','Segoe UI',sans-serif;letter-spacing:.155em;margin:2.6vh 0 1.4vh;color:#fff4e3}
+#home p{margin:0 0 clamp(20px,7vh,86px);font:400 clamp(10px,1vw,17px) 'Segoe UI',sans-serif;letter-spacing:.46em;text-transform:uppercase;color:#ecd1b1}
+#home button,#home select{height:42px;border:0;background:transparent;font:400 14px 'Segoe UI',sans-serif;color:#f5e8dc;padding:0 12px;cursor:pointer;letter-spacing:.015em;text-transform:none}
+#home button:hover,#home select:hover{background:#ffffff17}
+#home select{appearance:auto}#home option{background:#101218}
+#home .launch{display:grid;gap:10px}
+#home #selectTrip{border:1px solid #fff3;border-radius:12px;width:100%;height:46px;background:#13121a99;backdrop-filter:blur(14px)}
+#home #begin{height:52px;background:linear-gradient(108deg,#ffe4bb,#efb379);color:#281608;font-weight:600;display:flex;align-items:center;justify-content:center;gap:12px;border-radius:12px}
+#home #begin:hover{filter:brightness(1.09)}
+#home #begin svg{width:13px;height:13px;fill:currentColor;stroke:none}
+#home .choices,#home .utilities{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+#home .utilities{position:absolute;bottom:3vh;right:4vw;gap:4px}
+#home .utilities>*{font-size:12px;color:#e3dbcf}
+#home button:focus-visible,select:focus-visible{outline:2px solid #ffdcaf;outline-offset:3px}
+@media(max-aspect-ratio:4/5){
+ .landing canvas{transform:translateY(-21vh);mask-image:linear-gradient(#000 56%,transparent 95%)}
+ #home:not([hidden]){align-items:flex-end;justify-content:center;padding:0 6vw 11vh;background:linear-gradient(0deg,#030409 20%,#0304099c 43%,transparent 65%)}
+ #home .hero{width:min(87vw,380px)}#home .edition{display:none}
+ #home h1{font-size:clamp(43px,14vw,72px);text-align:center}
+ #home p{text-align:center;margin-bottom:4vh}
+ #home .utilities{right:auto;bottom:1vh}
+}
+@media(max-height:520px){#home .edition{display:none}#home h1{margin-top:0;font-size:43px}#home #begin,#home #selectTrip{height:38px}#home .choices{margin-top:5px}#home p{margin-bottom:18px}}
+@media(max-width:600px){#tabs button{font-size:11px;padding:0 6px}#tabs{height:auto}#studio{top:3dvh;max-height:94dvh}#journeyPart{max-width:31vw}#timeline #flightName:has(+ #journeyPart:not([hidden])){display:none}}
+
+@media(max-width:740px) and (min-height:501px){
+ body:not(.clean):not(.idle) #timeline:has(#journeyPart:not([hidden])){display:grid;grid-template-columns:1fr auto;row-gap:0;padding:4px 10px 7px;background:#06080c99;backdrop-filter:blur(10px);border-radius:14px}
+ #timeline #journeyPart{grid-column:1;grid-row:1;width:100%;max-width:100%;height:28px}
+ #timeline #stamp{grid-column:2;grid-row:1;font-size:10px}
+ #timeline #seek{grid-column:1/3;grid-row:2;width:100%}
+ #timeline #flightName:has(+ #journeyPart:not([hidden])){display:none}
+}
+#home:focus{outline:none}
+@media(max-height:360px){#home:not([hidden]){align-items:flex-start}#home .utilities{bottom:0}#home .hero{margin-bottom:40px}}

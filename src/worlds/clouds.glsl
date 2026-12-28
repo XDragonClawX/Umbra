@@ -60,7 +60,7 @@ float bank(vec2 q,float far){
 float altitude(vec3 p){return p.y+dot(p.xz-cloudEye.xz,p.xz-cloudEye.xz)/(2.*planetSize);}
 // How deep a place lies inside a cloud, below zero outside.
 float depthIn(vec3 p,float tall,float h){
- float top=mix(.13,1.,tall),v=h/top;
+ float top=mix(.13,1.,tall)+.24*tall*tall*smoothstep(.43,.64,textureLod(cloudShape,vec3(p.xz*.19,.39),0.).g),v=h/top;
  float body=textureLod(cloudShape,p*vec3(.36,.42,.36)+vec3(0.,.0,time*.0012),0.).r;
  // Little crumbs beside the banks are left out.
  return body-.40-.50*v*v+.27*tall-.10*(1.-smoothstep(0.,.12,h))-.10*smoothstep(.0,.25,tall)*(1.-smoothstep(.25,.6,tall));
@@ -196,6 +196,9 @@ vec3 cloudSea(vec2 p,vec3 bg){
  vec2 t0=(c1-1.)/size,t3=(c1+2.)/size,t12=(c1+w2/w12)/size;
  vec4 sum=vec4(texture2D(cloudLayer,vec2(t12.x,t0.y)).rgb,1.)*w12.x*w0.y+vec4(texture2D(cloudLayer,vec2(t0.x,t12.y)).rgb,1.)*w0.x*w12.y
   +vec4(texture2D(cloudLayer,t12).rgb,1.)*w12.x*w12.y+vec4(texture2D(cloudLayer,vec2(t3.x,t12.y)).rgb,1.)*w3.x*w12.y+vec4(texture2D(cloudLayer,vec2(t12.x,t3.y)).rgb,1.)*w12.x*w3.y;
+ float angle=atan(x,max(.01,cloudSun.y-q.y));
+ float streak=pow(sat(n(vec2(31.*angle+time*.027,7.))),3.);
+ halo+=cloudLight*.046*streak*exp(-abs(over)*7.)*lamp;
  vec3 deck=max(sum.rgb/sum.a,vec3(0.));
  return mix(bg+grade(halo),grade(deck+halo*vec3(.85,.9,1.)),cover);
 }

@@ -179,6 +179,7 @@ vec3 shore(vec2 p,vec3 bg){
  vec3 col=rings*vec3(.03,.34,.57)+reflected*(.22+.71*fresnel)*vec3(.94,.92,1.);
  float wake=fb(pos*2.+time*.13);
  float plankton=smoothstep(.55,.86,wake+elev*1.98)*smoothstep(.02,.25,-y);
+ col+=vec3(.55,.74,.87)*smoothstep(.08,.27,length(slope))*smoothstep(.06,.38,-p.y)*smoothstep(.42,.75,fb(pos*21.+time*.27));
  col+=grade(vec3(.007,.045,.086)+vec3(.0,.61,.89)*plankton*(.14+pow(n(pos*52.),4.)*2.)+vec3(.23,.18,.16)*horizonGlow*(1.-.6*(fx[6]+fx[8]+fx[10]+fx[11]))+novaLight*(vec3(.02,.06,.09)+.16*pow(sat(normal.z*-1.6+.32),2.)*exp(-sq((p.x-eventPos.x)*2.2))));
  return col;
 }
@@ -294,9 +295,10 @@ vec3 frozen(vec2 p,vec3 bg){
 }
 //GIANT
 //CLOUDS
+//FRONTIERS
 void main(){
  vec2 p=(st-.5)*res/res.y;
- vec3 bg=sky(st);
+ vec3 bg=sky(st);p.y+=voyageHeight;
  vec3 col=worlds[0]*bg;
  float ground=0.;
  if(worlds[1]>.0001){cover=0.;col+=worlds[1]*horizon(p,bg);ground+=worlds[1]*cover;}
@@ -305,6 +307,9 @@ void main(){
  if(worlds[4]>.0001){cover=0.;col+=worlds[4]*frozen(p,bg);ground+=worlds[4]*cover;}
  if(worlds[5]>.0001){cover=0.;col+=worlds[5]*iceGiant(p,bg);ground+=worlds[5]*cover;}
  if(worlds[6]>.0001){cover=0.;col+=worlds[6]*cloudSea(p,bg);ground+=worlds[6]*cover;}
+ for(int i=0;i<8;i++)if(frontier[i]>.0001){
+  cover=0.;col+=frontier[i]*front9(i,p,bg);ground+=frontier[i]*cover;
+ }
  float halo=length((p-vec2(beacon.x,-.094))*vec2(1.,2.8));
  vec3 tint=vec3(1.,.45,.17)*(fx[1]+fx[2]+fx[5])+vec3(.09,.65,1.)*(fx[3]+fx[4]);
  col+=tint*groundLight*glowPower*(.37+.08*sin(streamClock*3.))*exp(-halo*9.)*(1.-worlds[0]-worlds[5]-worlds[6]);

@@ -1,18 +1,32 @@
+import mirrorSkyShader from '../postprocessing/mirrorSky.glsl';
+import finalShader from '../postprocessing/final.glsl';
+import streakPassShader from '../postprocessing/streakPass.glsl';
+import meterShader from '../postprocessing/meter.glsl';
+import blurShader from '../postprocessing/blur.glsl';
+import smoothingShader from '../postprocessing/smoothing.glsl';
+import developShader from '../postprocessing/develop.glsl';
+import skylineGlowShader from '../postprocessing/skylineGlow.glsl';
+import highlightsShader from '../postprocessing/highlights.glsl';
+import {keys,tourAt,abyssPose} from './Camera.js';
+import {tex} from './Textures.js';
+import {adapt,resolution} from './Quality.js';
+import {navigation} from '../ui/navigation.js';
+import {atmosphere} from './Audio.js';
+const ambience=atmosphere();
+import {programs,generate,pose,JOURNEY,ABYSS,FREE,ASCENSION} from '../journeys/programs.js';
+import {phenomenonNames,homes,hiddenFx} from '../phenomena/catalog.js';
+import frontiers from '../worlds/frontiers.glsl';
+import cosmosSource from '../phenomena/cosmos.glsl';
 import { journeyPose } from '../journeys/camera.js';
 import { follow, crossing, chase } from '../phenomena/cometPath.js';
-import { itinerary, stops } from '../journeys/classic.js';
+
 import { worldNames, worldLabels } from '../worlds/catalog.js';
 import * as T from "three";
 import lensSource from '../shaders/lens.glsl';
 const $=s=>document.querySelector(s), canvas=$('canvas'),gl=new T.WebGLRenderer({canvas,antialias:false});
 const quad=new T.Mesh(new T.PlaneGeometry(2,2)),cam=new T.OrthographicCamera(-1,1,1,-1,0,2);
 quad.frustumCulled=false;
-function tex(data,w,h,format,type,repeat=false){
- let t=new T.DataTexture(data,w,h,format,type);
- t.magFilter=t.minFilter=T.LinearFilter;
- if(repeat){t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter}
- t.needsUpdate=true;return t
-}
+
 // Schwarzschild orbit equation, u = Rs/r. RK4 in polar angle, clustered around bcrit.
 // Only the primary image is queried, so the final interpolation pair at π
 // is the last required row. Keep the original angular sampling interval.
@@ -77,7 +91,7 @@ import ridgeSource from '../worlds/ridge.glsl';
 // All pixels of a column look over the same stretch of ground. Its profile is worked out once per
 // column, as the steepest line of sight up to each depth, instead of marching every pixel.
 const profiled=levels[0].texture.type===T.HalfFloatType;
-const landscape=mat((profiled?'#define SKYLINE\n':'')+worldSource.replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//RIDGE',ridgeSource).replace('//CLOUDS',cloudShared+cloudScene));
+const landscape=mat((profiled?'#define SKYLINE\n':'')+worldSource.replace("//FRONTIERS",frontiers).replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//RIDGE',ridgeSource).replace('//CLOUDS',cloudShared+cloudScene));
 const profile=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,format:T.RedFormat,type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter}));
 Object.assign(U,{skyline:{value:profile[0].texture},ground:{value:profile[0].texture},reach:{value:1}});
 const sightLines=mat(`uniform sampler2D noise;uniform vec2 res;uniform float time,yaw,fx[12];uniform vec4 ascent;uniform int reach;varying vec2 st;
@@ -100,9 +114,11 @@ function traceSkyline(){
  U.skyline.value=profile[k].texture
 }
 const skyFrame=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
-const worldWeights=new Float32Array([0,0,0,0,1,0,0]);
+const worldWeights=new Float32Array(worldNames.length);worldWeights[4]=1;
 U.universe={value:skyFrame.texture};
-U.worlds={value:worldWeights};
+const nearWorlds=worldWeights.subarray(0,7),nearFrontier=worldWeights.subarray(7);
+U.worlds={value:nearWorlds};U.frontier={value:nearFrontier};
+U.quietMode={value:0};U.voyageHeight={value:0};
 U.journeyLift={value:0};
 // The landscape renders above display white. Its highlights bloom separately from the sky,
 // which already carries its own bloom.
@@ -113,75 +129,22 @@ gleam.forEach((v,i)=>U['g'+i]={value:v.texture});
 spill.forEach((v,i)=>U['s'+i]={value:v.texture});
 U.whole={value:0};
 const toLinear='vec3 toLinear(vec3 c){return pow(max(c,vec3(0.)),vec3(1./.47));}\n';
-const highlights=mat(toLinear+`varying vec2 st;uniform sampler2D src,universe;
-void main(){
- vec2 p=1./vec2(textureSize(src,0));vec3 sum=vec3(0.);float ground=0.;
- for(int i=0;i<4;i++){
-  vec2 at=st+p*vec2(i%2==0?-1.:1.,i<2?-1.:1.);
-  vec4 v=texture2D(src,at);
-  vec3 added=max(vec3(0.),toLinear(v.rgb)-(1.-v.a)*toLinear(texture2D(universe,at).rgb));
-  float peak=max(added.r,max(added.g,added.b));
-  sum+=added*smoothstep(.3,1.3,peak)/(1.+.2*peak);
-  ground+=v.a;
- }
- gl_FragColor=vec4(sum,ground)*.25;
-}`);
+const highlights=mat(toLinear+highlightsShader);
 // Only sky that is actually visible may spill over the silhouettes in front of it.
-const skylineGlow=mat(`varying vec2 st;uniform sampler2D b3,g0,exposure;uniform float exp5;
-void main(){
- vec2 p=1./vec2(textureSize(g0,0));
- float ground=.25*(texture2D(g0,st-p).a+texture2D(g0,st+p).a+texture2D(g0,st+p*vec2(1.,-1.)).a+texture2D(g0,st+p*vec2(-1.,1.)).a);
- gl_FragColor=vec4(texture2D(b3,st).rgb*(1.-ground)*exp5*texture2D(exposure,vec2(.5)).r,1.);
-}`);
-const develop=mat(toLinear+`varying vec2 st;uniform sampler2D src,g0,g1,g2,g3,g4,s0,s1,s2,s3;
-uniform float bloom5,whole,styles[9],amount,colorMix,time;uniform vec3 midTone,highTone;
-void main(){
- vec4 v=texture2D(src,st);
- vec3 c=toLinear(v.rgb);
- vec3 glow=.045*texture2D(g0,st).rgb+.055*texture2D(g1,st).rgb+.065*texture2D(g2,st).rgb+.065*texture2D(g3,st).rgb+.05*texture2D(g4,st).rgb;
- vec3 spill=1.-exp(-.13*texture2D(s0,st).rgb-.17*texture2D(s1,st).rgb-.15*texture2D(s2,st).rgb-.08*texture2D(s3,st).rgb);
- if(whole<.5){
-  spill*=mix(1.,styles[0],amount);
-  spill=mix(spill,dot(spill,vec3(.27,.59,.14))*2.*toLinear(mix(midTone,highTone,.5)),colorMix);
- }
- c+=bloom5*(glow+v.a*spill);
- // Overexposed light keeps part of its hue instead of clipping each channel.
- float peak=max(1.,max(c.r,max(c.g,c.b)));
- c=mix(min(c,vec3(1.)),mix(c/peak,vec3(1.),(1.-1./peak)*.6),.4);
- float dither=fract(52.982*fract(dot(gl_FragCoord.xy+5.588*floor(time*24.),vec2(.06711,.005837))))-.5;
- gl_FragColor=vec4(pow(c,vec3(.47))+dither/255.,v.a);
-}`);
+const skylineGlow=mat(skylineGlowShader);
+const develop=mat(toLinear+developShader);
 // FXAA, limited to solid ground so stars, water and ring dust stay sharp.
-const smoothing=mat(`varying vec2 st;uniform sampler2D src;uniform float whole;
-float luma(vec4 c){return dot(c.rgb,vec3(.299,.587,.114));}
-// A style pass still needs the coverage. The canvas has to be opaque.
-void show(vec4 c){gl_FragColor=vec4(c.rgb,whole>.5?c.a:1.);}
-void main(){
- vec2 p=1./vec2(textureSize(src,0));
- vec4 mid=texture2D(src,st),nw=texture2D(src,st-p),ne=texture2D(src,st+p*vec2(1.,-1.)),sw=texture2D(src,st+p*vec2(-1.,1.)),se=texture2D(src,st+p);
- show(mid);
- float ground=smoothstep(.93,1.,max(mid.a,max(max(nw.a,ne.a),max(sw.a,se.a))));
- float a=luma(nw),b=luma(ne),c=luma(sw),d=luma(se),m=luma(mid);
- float low=min(m,min(min(a,b),min(c,d))),high=max(m,max(max(a,b),max(c,d)));
- if(ground<=0.||high-low<max(.03,high*.11))return;
- vec2 dir=vec2(c+d-a-b,a+c-b-d);
- dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+max((a+b+c+d)*.03125,.0078)),-8.,8.)*p;
- vec4 near=.5*(texture2D(src,st-dir/6.)+texture2D(src,st+dir/6.));
- vec4 far=.5*near+.25*(texture2D(src,st-dir*.5)+texture2D(src,st+dir*.5));
- float l=luma(far);
- show(mix(mid,l<low||l>high?near:far,ground));
-}`);
+const smoothing=mat(smoothingShader);
 // The Wormhole shows a second landscape under a mirrored sky with red and blue exchanged.
 // The same swap applied twice restores the sky, so flying through is seamless.
 const farSky=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
 const farPost=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
 const joined=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
-const farWeights=new Float32Array(7);
+const farWeights=new Float32Array(worldNames.length);
 Object.assign(U,{farScene:{value:farPost.texture},portal:{value:new T.Vector4(0,0,1,1)},eventPos:{value:new T.Vector2(0,.2)},
  nova:{value:new T.Vector4(-12,.03,0,0)},novaLight:{value:new T.Vector3()},beam:{value:new T.Vector3(0,1,0)},quasar:{value:new T.Vector4()},cometHead:{value:new T.Vector3(0,0,1)},cometTail:{value:new T.Vector4(0,1,0,0)},cometSide:{value:new T.Vector4(1,0,0,1)},voyage:{value:new T.Vector4(1,0,0,0)},cometNear:{value:0},quasarView:{value:new T.Vector4(0,0,1,0)},eventSky:{value:0},mirrored:{value:0},
  eater:{value:new T.Vector4(0,13,0,0)},tide:{value:new T.Vector4(0,1,1,0)}});
-const mirrorSky=mat(`varying vec2 st;uniform sampler2D universe;
-void main(){gl_FragColor=texture2D(universe,vec2(1.-st.x,st.y)).bgra;}`);
+const mirrorSky=mat(mirrorSkyShader);
 const wormhole=mat(portalSource);
 function throughPortal(){
  const {x,y}=U.res.value,r=U.portal.value.x,k=r<.12?.4:r<.3?.6:1;
@@ -192,8 +155,8 @@ function throughPortal(){
  farWeights.fill(0);farWeights[nextWorld[activeWorld]]=1;
  // The ice giant has to fit into the throat. It reaches its full size as the view opens.
  if(farWeights[5]){const small=.40+.28*smooth(U.res.value.x/U.res.value.y,.6,1.7);placeGiant(small+(1-small)*smooth(r,.5,1.6))}
- U.worlds.value=farWeights;U.universe.value=farSky.texture;draw(landscape,farPost);drawIce(farPost,farWeights[5]);
- U.worlds.value=worldWeights;U.universe.value=skyFrame.texture
+ U.frontier.value=farWeights.subarray(7);U.worlds.value=farWeights.subarray(0,7);U.universe.value=farSky.texture;draw(landscape,farPost);drawIce(farPost,farWeights[5]);
+ U.frontier.value=nearFrontier;U.worlds.value=nearWorlds;U.universe.value=skyFrame.texture
  }
  U.src.value=post.texture;draw(wormhole,joined);
  return joined
@@ -266,12 +229,12 @@ function placeClouds(){
  U.cloudEyeWas.value.copy(U.cloudEye.value);U.cloudViewWas.value.copy(U.cloudView.value);
  const time=U.time.value,glow=settings.glowPower,ground=settings.groundLight,hole=fx[0]+fx[2]+fx[7],galaxy=fx[1]+fx[3]+fx[4]+fx[5],event=U.eventSky.value;
  const pivot=[U.pan.value,U.lift.value],roll=U.bank.value;
- U.cloudEye.value.set(.9*U.yaw.value+.05*time*.3,1.86+.35*smooth(U.tilt.value,.1,1.3),.085*time);
+ U.cloudEye.value.set(.9*U.yaw.value+.05*time*.3,1.86+(program===programs.beyond&&route===JOURNEY?1.2*smooth(clock,125,255):0)+.35*smooth(U.tilt.value,.1,1.3),.085*time);
  U.cloudView.value.set(pivot[0],pivot[1],roll,.165*U.zoom.value/.8);
  // The lamp: black hole, galaxy or event, seen in the turned frame of the clouds.
  const e=U.eventPos.value,b=U.beacon.value,turned=(x,y)=>{x-=pivot[0];y-=pivot[1];return [Math.cos(roll)*x+Math.sin(roll)*y,Math.cos(roll)*y-Math.sin(roll)*x]};
- const total=Math.max(1e-4,hole+galaxy+event),[ex,ey]=turned(e.x,e.y),[gx,gy]=turned(b.x,b.y);
- U.cloudSun.value.set((event*ex+galaxy*gx)/total,(event*ey+galaxy*gy)/total,.13);
+ const external=U.cosmos.value.reduce((sum,w)=>sum+w,0),total=Math.max(1e-4,hole+galaxy+event+external),[ex,ey]=turned(e.x,e.y),[gx,gy]=turned(b.x,b.y);
+ U.cloudSun.value.set((event*ex+galaxy*gx+external*.07*Math.sin(U.yaw.value))/total,(event*ey+galaxy*gy+external*.035)/total,.13);
  const n=U.novaLight.value,flare=1+fx[7]*U.tide.value.w,L=U.cloudLight.value;
  L.set(1.,.47,.15).multiplyScalar(1.7*hole*flare*glow*ground);
  L.x+=2.2*n.x+glow*ground*(.95*(fx[1]+fx[5])+.10*(fx[3]+fx[4]));L.y+=2.2*n.y+glow*ground*(.50*(fx[1]+fx[5])+.62*(fx[3]+fx[4]));L.z+=2.2*n.z+glow*ground*(.22*(fx[1]+fx[5])+.80*(fx[3]+fx[4]));
@@ -327,81 +290,15 @@ const layered=levels[0].texture.type===T.HalfFloatType;
 const fogLayers=new T.WebGLRenderTarget(1,1,{count:4,depthBuffer:false,type:levels[0].texture.type});
 fogLayers.textures.forEach((v,i)=>U['fog'+i]={value:v});
 const fogPass=mat('#define FOG_ONLY\n'+frag);fogPass.glslVersion=T.GLSL3;
-const lens=mat((layered?'#define FOG_LAYERS\n':'')+frag), blur=mat(`varying vec2 st;uniform sampler2D src;
-void main(){vec2 p=1./vec2(textureSize(src,0));vec3 c=vec3(0.);
-for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(src,st+vec2(x,y)*p*1.35).rgb*float((2-abs(x))*(2-abs(y)))/16.;
-gl_FragColor=vec4(c,1.);}`);
+const lens=mat((layered?'#define FOG_LAYERS\n':'')+frag), blur=mat(blurShader);
 const meters=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type}));
 let meterIndex=0,resetExposure=true;
-const meter=mat(`uniform sampler2D b6,previous;uniform float dt;
-void main(){
- float lum=0.;
- for(int i=0;i<8;i++)for(int j=0;j<5;j++){
- vec3 v=texture2D(b6,(vec2(i,j)+.5)/vec2(8.,5.)).rgb;
- lum+=log(1.+dot(v,vec3(.21,.72,.07))*5.);
- }
- float target=clamp(1.38/(1.+lum*.018),.51,1.28)*.5;
- float old=texture2D(previous,vec2(.5)).r;
- gl_FragColor=vec4(mix(old,target,1.-exp(-dt*(target<old?2.7:1.35))),0.,0.,1.);
-}`);
+const meter=mat(meterShader);
 levels[0].depthTexture=new T.DepthTexture(1,1);U.zTex={value:levels[0].depthTexture};
 const glare=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
 U.stripe={value:glare.texture};
-const streakPass=mat(`varying vec2 st;uniform sampler2D b3;
-void main(){
- vec3 total=vec3(0.);
- for(int i=-54;i<=54;i++){
-  float h=float(i)*.0046;
-  vec3 v=texture2D(b3,vec2(st.x+h,st.y)).rgb;
-  float lum=dot(v,vec3(.32,.59,.09));
-  total+=v*smoothstep(1.38,4.,lum)*exp(-abs(h)*13.);
- }
- gl_FragColor=vec4(total*.00235,1.);
-}`);
-const final=mat(`varying vec2 st;uniform sampler2D b0,b1,b2,b3,b4,b5,b6,zTex,exposure,stripe;
-uniform float blur5,bloom5,exp5,grain5,rays,lens5,chromatic,zoom;uniform int mode,tier;uniform float time,focus,shutter,pan,lift;uniform vec2 res;
-void main(){
- vec3 c=texture2D(b0,st).rgb;
- if(mode==0){
- vec2 p=st-.5,off=p*dot(p,p)*.002*chromatic;
- float z=texture2D(zTex,st).r;
- vec3 fine=texture2D(b1,st).rgb;
- vec3 soft=texture2D(b2,st).rgb;
- if(tier>0){
- c.r=mix(c.r,texture2D(b0,st+off).r,.48);
- c.b=mix(c.b,texture2D(b0,st-off).b,.48);
- }
- float coc=focus*(z>.98?.53:smoothstep(.04,.31,abs(z-.25))*.72);
- c=mix(c,mix(fine,soft,.38),coc);
- 
- if(blur5>0.&&shutter>0.&&tier>0){
-  vec2 rel=(st-.5-vec2(pan,lift))*res/min(res.y,res.x*1.12);
-  float radius=length(rel)/zoom;
-  vec2 vel=vec2(-rel.y,rel.x)*min(res.y,res.x*1.12)/res;
-  vel*=.0034*blur5*shutter/(.11+radius*radius*4.);
-  vec3 trail=texture2D(b0,st+vel).rgb+texture2D(b0,st-vel).rgb;
-  c=mix(c,.5*trail,.22*(1.-smoothstep(.19,.62,radius))*smoothstep(.1,.76,c.r));
- }
- vec3 wide=texture2D(b4,st).rgb;
- c+=bloom5*mix(.26,.86,smoothstep(.0,.6,c.r))*(.045*fine+.052*soft+.11*texture2D(b3,st).rgb+.15*wide+.16*texture2D(b5,st).rgb+.105*texture2D(b6,st).rgb);
- 
- vec2 axis=st-.5-vec2(pan,lift);
- vec3 beam=vec3(0.);
- for(int j=1;j<=10;j++){
-  float t=float(j)*.048;
-  vec3 b=texture2D(b2,st-axis*t).rgb;
-  beam+=b*smoothstep(.72,3.8,dot(b,vec3(.29,.57,.14)))*(1.-t);
- }
- c+=rays*.009*beam;
- c+=lens5*texture2D(stripe,st).rgb*vec3(.86,.95,1.35);
- c*=exp5*2.*texture2D(exposure,vec2(.5)).r*(1.-.67*dot(p,p));
- c=1.-exp(-c);
- c+=vec3(.00028,.00065,.0016)*(1.-smoothstep(.0,.085,c.r));
- c*=vec3(1.,.992,.975);
- }else c=1.-exp(-c);
- float grain=fract(52.982*fract(dot(gl_FragCoord.xy+floor(time*24.)*vec2(.7,.47),vec2(.06711,.005837))))-.5;
- gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(.47))+grain*.012*grain5,1.);
-}`);
+const streakPass=mat(streakPassShader);
+const final=mat(finalShader);
 
 const geology=`uniform highp sampler3D turbulence;
 float ore(vec3 p){
@@ -946,8 +843,7 @@ let pixelScale=1;function size(){
  const width=Math.min(innerWidth,innerHeight*ratio),height=width/ratio;
  canvas.style.width=width+'px';canvas.style.height=height+'px';
  if(typeof recordingLock!=='undefined'&&recordingLock)return;
- const d=Math.min([1,1.5,2.25][tier],devicePixelRatio*[.78,1,1.36][tier],Math.sqrt([1150000,2450000,5900000][tier]/(width*height)));
- const w=Math.max(2,2*Math.round(width*d*pixelScale/2)),h=Math.max(2,2*Math.round(height*d*pixelScale/2));resizeBuffers(w,h)}
+ resizeBuffers(...resolution(width,height,tier,devicePixelRatio,pixelScale))}
 function resizeBuffers(w,h){
  gl.setSize(w,h,false);plate.setSize(w,h);glare.setSize(Math.max(1,w>>3),Math.max(1,h>>3));
  if(layered){const k=Math.min(.5,Math.sqrt(2100000/(w*h)));fogLayers.setSize(Math.ceil(w*k),Math.ceil(h*k))}
@@ -955,39 +851,11 @@ function resizeBuffers(w,h){
 }
 function draw(m,t){quad.material=m;gl.setRenderTarget(t);gl.render(quad,cam)}
 let dirty=true,playing=true,speed=1,e=.16,y=0,z=1,last=0,drag=null;
-const shots=[
- [.21,.59,.095,.03,0],
- [.16,.81,.15,0,0],
- [.098,1.05,.23,.05,.03],
- [.062,1.35,.33,.15,.06],
- [.21,1.42,.21,.08,.04],
- [.32,1.24,-.04,-.025,-.02],
- [.153,1.21,-.175,.045,.02],
- [-.079,1.31,-.23,-.025,-.03],
- [.155,1.64,-.21,-.18,-.075],
- [.24,3.54,.12,-.60,-.28],
- [.39,2.2,.32,-.22,-.23],
- [.91,1.12,.42,-.045,-.07],
- [1.36,.71,.24,.015,0],
- [1.43,.88,-.095,-.025,.005],
- [.66,.94,-.155,.01,.035],
- [.26,.83,.002,.055,.012]
-];
-const keys=['tilt','zoom','bank','pan','lift','yaw'];
 let flight=true,clock=0,entry=null,elapsed=0,base=0;
-function tourAt(t){
- let i=Math.floor(t/7.5),f=t/7.5-i,N=shots.length,theta=t*Math.PI*2/120;
- const pose=shots[0].map((_,k)=>{
-  let [a,b,c,d]=[-1,0,1,2].map(j=>shots[(i+j+N)%N][k]);
-  return b+.5*f*((c-a)+f*((2*a-5*b+4*c-d)+f*(3*(b-c)+d-a)))
- });
- pose.push(base+theta-.21*Math.sin(theta*2));
- return pose
-}
 function manual(){
  if(dream)dreamOff();
  if(!flight)return;
- if(route>=7){if(route===7)selectedWorld=activeWorld;route=6;describe();pickWorld(selectedWorld,false)}
+ if(route>=JOURNEY){if(route===JOURNEY)selectedWorld=activeWorld;route=6;describe();pickWorld(selectedWorld,false)}
  e=U.tilt.value;y=U.yaw.value;z=U.zoom.value;flight=false;entry=null;dirty=true;
  $('#tour').classList.remove('active');$('#tour').setAttribute('aria-pressed','false');
 }
@@ -1014,12 +882,15 @@ $('#mix').onchange=()=>{
  setGain();soundState();syncSound();
 };
 function soundState(){
+ $('#listen').textContent=audible?'Ton an':'Ton aus';
+ if(audible)ambience.enable();else ambience.mute();
  soundButton.classList.toggle('active',audible);
  soundButton.setAttribute('aria-pressed',String(audible));
  soundButton.title=audible?'Ton ausschalten (M)':'Ton einschalten (M)';
  volume.value=audible?Math.round(level*100):0;
 }
 function syncSound(jump=false){
+ if(!playing||!audible||document.hidden)ambience.mute();
  track.playbackRate=speed;
  if(jump&&audible)track.currentTime=flight?clock%120:U.time.value%120;
  if(!playing||!audible||document.hidden){track.pause();return}
@@ -1050,15 +921,15 @@ size();onresize=size;
 document.addEventListener('visibilitychange',()=>last=0);
 function frame(now){
  requestAnimationFrame(frame);let dt=last?(now-last)/1000:0;last=now;
- if(!document.hidden){if(sceneFade<1&&!dream&&route!==7)dirty=true;tick5(dt);updateArt(dt);}if(document.hidden||(!playing&&!dirty))return;
+ if(!document.hidden){if(sceneFade<1&&!dream&&route!==JOURNEY)dirty=true;tick5(dt);updateArt(dt);}if(document.hidden||(!playing&&!dirty))return;
  if(playing)U.time.value+=dt*speed*settings.dilation;
  if(flight){
-  if(playing){freeTime+=dt*speed;clock=route===0&&audible&&!track.paused&&track.readyState>=2?track.currentTime%120:(clock+dt*speed)%duration();elapsed+=dt}
+  if(playing){if(route===JOURNEY&&shuffle&&clock+dt*speed>=duration())setProgram('infinity');freeTime+=dt*speed;clock=route===0&&audible&&!track.paused&&track.readyState>=2?track.currentTime%120:(clock+dt*speed)%duration();elapsed+=dt}
   let pose=path5(clock),t=Math.min(1,elapsed/2.6),mix=t*t*t*(10+t*(-15+6*t));
   keys.forEach((k,i)=>U[k].value=entry?T.MathUtils.lerp(entry[i],pose[i],mix):pose[i]);
   if(t===1)entry=null;
   // The Star Eater plays out beside the hole: flights keep their distance and look down on the stream.
-  if(route<7&&fx[7]>0){
+  if(route<JOURNEY&&fx[7]>0){
    const calm={zoom:.72+.13*(1-Math.exp(-.6*U.zoom.value)),tilt:.2+.06*Math.sin(4*U.tilt.value),bank:.45*U.bank.value,pan:.25*U.pan.value,lift:.25*U.lift.value};
    for(const k in calm)U[k].value+=(calm[k]-U[k].value)*fx[7]
   }
@@ -1071,9 +942,9 @@ function frame(now){
   }
  }
  $('#seek').value=clock;$('#seek').style.setProperty('--pos',clock/duration()*100+'%');
- $('#stamp').textContent=route===6?ts(freeTime)+' / ∞':ts(clock)+' / '+ts(duration());$('#chapter').value=Math.floor(clock/15);
+ $('#stamp').textContent=route===FREE||route===JOURNEY&&shuffle?ts(freeTime)+' / ∞':ts(clock)+' / '+ts(duration());$('#chapter').value=Math.floor(clock/15);
  const beat=flight&&route===0?clock:0;
- const dive=(route<7?1-fx[7]:1)*(flight?(route===7?windowed(clock,720,765,789,843):route===0?windowed(beat,36,49,52.6,61.8):route===4?.76+.17*Math.sin(clock*Math.PI/30):route===1?windowed(clock,52,74,79,89):0):0);
+ const dive=(route<JOURNEY?1-fx[7]:1)*(flight?(route===JOURNEY?(program===programs.classic?windowed(clock,720,765,789,843):program===programs.beyond?windowed(clock,926,971,1008,1072):0):route===0?windowed(beat,36,49,52.6,61.8):route===4?.76+.17*Math.sin(clock*Math.PI/30):route===1?windowed(clock,52,74,79,89):0):0);
  U.focus.value=flight?Math.max(windowed(beat,15,21,26,32),dive*.37)*settings.focus5:0;
  U.shutter.value=playing?speed:0;
  const amountDive=route===0?windowed(beat,41,48,52.4,59.7)*(1-fx[7]):dive*.75;
@@ -1191,8 +1062,8 @@ function notify(text,ms=3800){
  const box=$('#message');box.textContent=text;box.hidden=false;clearTimeout(noticeTimer);
  if(ms)noticeTimer=setTimeout(()=>box.hidden=true,ms)
 }
-const load=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('umbra8-'+key))??fallback}catch{return fallback}};
-function save(key,data){try{localStorage.setItem('umbra8-'+key,JSON.stringify(data))}catch{notify('Speichern ist in diesem Browser gesperrt.')}}
+const load=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('umbra9-'+key)??(key==='favorites'?localStorage.getItem('umbra8-favorites'):null))??fallback}catch{return fallback}};
+function save(key,data){try{localStorage.setItem('umbra9-'+key,JSON.stringify(data))}catch{notify('Speichern ist in diesem Browser gesperrt.')}}
 let currentTab=0;
 function panel(i,force=false){
  document.body.classList.remove('clean');const show=force||menu.hidden||currentTab!==i;
@@ -1238,8 +1109,16 @@ function blending(i){
  $('#blend').value=i;$('#blendControls').hidden=i<0;
 }
 $('#blend').onchange=()=>{if(dream)dreamOff();blending(+$('#blend').value);choose(styleIndex)};
+let program=programs.beyond,itinerary=program.chapters,stops=itinerary.map(c=>c[0]),shuffle=false;
+function setProgram(id){
+ shuffle=id==='infinity';
+ program=shuffle?generate(Date.now()):programs[id]||programs.beyond;
+ itinerary=program.chapters;stops=itinerary.map(row=>row[0]);times[JOURNEY]=program.duration;
+ $('#journeyPart').replaceChildren(...itinerary.map(([start,,name],i)=>new Option(ts(start)+' · '+name,i)));
+ $('#program').value=id;
+}
 const routes=['Odyssey','Descent','Eternity','Slingshot','Inside the Storm',"God’s Eye",'Infinity','Journey','Ascension','Into the Abyss'];
-const times=[120,90,300,60,120,180,3600,900,180,300];
+const times=[120,90,300,60,120,180,3600,1200,180,300];
 let route=0,freeTime=0;
 const duration=()=>times[route];
 for(const el of [$('#route'),$('#flightName')]){
@@ -1248,16 +1127,19 @@ for(const el of [$('#route'),$('#flightName')]){
 function describe(){
  routeBadge();
  $('#flightName').value=$('#route').value=route;
- $('#routeInfo').textContent=(route===6?'Endlos':ts(duration()))+' · '+['Die ursprüngliche Reise mit acht Kapiteln','Langsamer Sturz mit Rückkehr in die Ferne','Schwereloser, weiter Orbit','Schnelles Manöver entlang des Lichtrings','Flug durch wirbelnde Gasschichten','Wechselnde Perspektiven aus großer Entfernung','Fortlaufende Bahn mit variierender Neigung und Distanz','Vom Ozean über Gletscher und Planetenringe bis zur Akkretionsscheibe','Vom Tal durch die Lichtfasern bis über die Galaxie','Tiefflug über Plasma, durch Staub und entlang der Photonringe · B'][route];
- $('#chapter').hidden=route!==0;$('#seek').max=duration()-.01;$('#seek').hidden=route===6;
+ $('#routeInfo').textContent=(route===FREE?'Endlos':ts(duration()))+' · '+['Die ursprüngliche Reise mit acht Kapiteln','Langsamer Sturz mit Rückkehr in die Ferne','Schwereloser, weiter Orbit','Schnelles Manöver entlang des Lichtrings','Flug durch wirbelnde Gasschichten','Wechselnde Perspektiven aus großer Entfernung','Fortlaufende Bahn mit variierender Neigung und Distanz',program.name,'Vom Tal durch die Lichtfasern bis über die Galaxie','Tiefflug über Plasma, durch Staub und entlang der Photonringe · B'][route];
+ $('#chapter').hidden=route!==0;$('#seek').max=duration()-.01;$('#seek').hidden=route===FREE;
+}
+function syncJourneySound(){
+ if(audible){track.currentTime=0;syncSound()}
 }
 function launch(i){
- if(i>=7)cycle(false);
- if(i===9){pickWorld(0,false);pickFx(0);if(!dream){blending(-1);choose(0);palette(8)}}
- if(i===7)pickFx(0);
- if(i===8&&!selectedFx){pickFx(1);pickWorld(4,false)}
- if(route===8&&i!==8)canvas.style.opacity=1;
- if(route>=7&&i!==route)pickWorld(selectedWorld,false);
+ if(i>=JOURNEY)cycle(false);
+ if(i===ABYSS){pickWorld(0,false);pickFx(0);if(!dream){blending(-1);choose(0);palette(8)}}
+ if(i===JOURNEY){pickFx(0);syncJourneySound()}
+ if(i===ASCENSION&&!selectedFx){pickFx(1);pickWorld(4,false)}
+ if(route===ASCENSION&&i!==ASCENSION)canvas.style.opacity=1;
+ if(route>=JOURNEY&&i!==route)pickWorld(selectedWorld,false);
  route=i;describe();entry=keys.map(k=>U[k].value);
  base=U.yaw.value;clock=elapsed=freeTime=0;
  base+=entry[5]-path5(0)[5];
@@ -1265,13 +1147,13 @@ function launch(i){
 }
 $('#restart').onclick=()=>{if(dream)dreamOff();launch(route);syncSound(true)};
 function path5(t){
- if(route===9)return abyssPose(t);
- if(route===7)return journeyPose(t,base,windowed);
- if(route===8){
+ if(route===ABYSS)return abyssPose(t,base,smooth,windowed);
+ if(route===JOURNEY)return program===programs.classic?journeyPose(t,base,windowed):pose(program,t,base);
+ if(route===ASCENSION){
   const k=smooth(t,0,180),d=windowed(t,40,107,117,166);
   return [.13+1.25*k,.68+1.12*d,.16*Math.sin(k*7),.09*Math.sin(k*10),.045*k,base+3.7*k]
  }
- if(!route)return tourAt(t);
+ if(!route)return tourAt(t,base);
  const a=2*Math.PI*t/duration(),s=Math.sin,c=Math.cos;
  const x=1-c(a),rush=(x*.5)**4;
  if(route===1){
@@ -1287,7 +1169,7 @@ function path5(t){
   const close=(.5-.5*c(f*.057))**3, high=(.5+.5*c(f*.047+.9))**2;
   const normal=[.14+1.23*high*(1.-close)+.09*s(f*.12),.68+.21*high+1.19*close+.11*s(f*.097),.31*s(f*.062),.118*s(f*.073),.08*c(f*.051),base+f*.045+.52*s(f*.051)];
   if(chapter<0)return normal;
-  const target=abyssPose(chapter);
+  const target=abyssPose(chapter,base,smooth,windowed);
   target[5]+=Math.round((.045*(f-chapter))/(2*Math.PI))*Math.PI*2;
   const weight=windowed(chapter,0,18,282,300);
   if(chapter>282)target[5]+=Math.round((normal[5]-target[5])/(Math.PI*2))*Math.PI*2;
@@ -1317,7 +1199,7 @@ document.addEventListener('click',ev=>{
 },true);
 addEventListener('keydown',e=>{if(dream&&/^[1-9]$/.test(e.key))dreamOff()},true);
 $('#randomize').onclick=()=>{blending(-1);choose(Math.floor(Math.random()*9));palette(Math.floor(Math.random()*8))};
-const snapshot=()=>({aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,whole:$('#whole').checked,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
+const snapshot=()=>({program:$('#program').value,quiet:$('#quiet').checked,ambient:$('#ambient').checked,aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,whole:$('#whole').checked,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
 function restore(v,full=false){
  if(!v)return;
  pickFx(hiddenFx.includes(v.phenomenon)?1:v.phenomenon??1);$("#pairWorld").checked=v.pair??true;pickWorld(v.world||0,false);
@@ -1325,6 +1207,8 @@ function restore(v,full=false){
  $("#aspect8").value=v.aspect||0;configure(v.settings);$('#idle').checked=v.idle;$('#optimize').checked=v.opt;
  $('#quality').value=tier=U.tier.value=v.tier;size();
  if(U.jets.value!==v.jets)$('#jets').click();
+ if(v.program)setProgram(v.program)
+ $('#quiet').checked=!!v.quiet;U.quietMode.value=Number(!!v.quiet);$('#ambient').checked=v.ambient??true;
  if(route!==v.route)launch(v.route)
  }else {controls.ratio(v.settings.ratio);for(const el of all("#fxLab input,#lab8 input")){let key=el.id.slice(7);controls[key](v.settings[key])}}
  $('#whole').checked=v.whole??true;blending(v.blend);choose(v.styleIndex);palette(v.paletteIndex);
@@ -1342,7 +1226,7 @@ function listFavorites(){
 $('#favorite').onclick=()=>{favorites.unshift(snapshot());listFavorites();notify('Favorit gespeichert')};
 $('#saveLab').onclick=()=>{save('config',snapshot());notify('Konfiguration gespeichert')};
 $('#loadLab').onclick=()=>{let data=load('config',null);if(!data)return notify('Noch keine Konfiguration gespeichert');if(dream)dreamOff();restore(data,true)};
-function remember(){if(!dream)save('last',snapshot())}
+function remember(){if(!dream&&!document.body.classList.contains('landing'))save('last',snapshot())}
 addEventListener('pagehide',remember);document.addEventListener('change',remember);document.addEventListener('click',remember);
 let framesSeen=0,fpsTime=0,frames=0;
 function tick5(dt){
@@ -1358,7 +1242,7 @@ function tick5(dt){
   let fps=frames/fpsTime;fpsTime=frames=0;
   $('#fps').textContent=Math.round(fps)+' FPS · '+gl.domElement.width+' × '+gl.domElement.height;
   if(playing&&$('#optimize').checked&&!recorder&&!photoJob){
-   const next=T.MathUtils.clamp(pixelScale+(fps<24?-.10:fps>51?.05:0),.55,1);
+   const next=adapt(pixelScale,fps);
    if(next!==pixelScale){pixelScale=next;size()}
   }
  }
@@ -1414,7 +1298,7 @@ $('#movie').onclick=async()=>{
  recordingLock=true;$('#aspect8').disabled=true;stream=canvas.captureStream(30);
  if(audible){
   if(!audioBus){
-   const ctx=new AudioContext(),dest=ctx.createMediaStreamDestination();
+   const {ctx,dest}=ambience.recordingBus();
    for(const a of [$('#asmr'),$('#epic')]){
     const source=ctx.createMediaElementSource(a);source.connect(ctx.destination);source.connect(dest)
    }
@@ -1437,14 +1321,14 @@ $('#movie').onclick=async()=>{
 let selectedWorld=4,sceneFade=1,sceneFrom=worldWeights.slice(),activeWorld=-1;
 function worldMenu(i){
  if(activeWorld===i)return;
- activeWorld=i;mark('#worldCards',i);
+ document.documentElement.style.setProperty("--accent",[4,5,8,11,12,14].includes(i)?"#95dfed":"#ffce94");activeWorld=i;mark('#worldCards',i);
  $('#worldNow').textContent=worldLabels[i];
  $('#worldButton').title=worldNames[i]+' · Szenen (W)';
 }
 function pickWorld(i,manualPick=true){
  if(manualPick){
   if(dream)dreamOff();
-  if(route===7||route===9){const wasPlaying=playing;launch(6);if(!wasPlaying)$("#play").click()}
+  if(route===JOURNEY||route===ABYSS){const wasPlaying=playing;launch(6);if(!wasPlaying)$("#play").click()}
  }
  selectedWorld=i;sceneFrom=worldWeights.slice();sceneFade=0;worldMenu(i);dirty=true;
 }
@@ -1455,9 +1339,9 @@ function timedWorld(prev,next,mix){
 }
 // Phenomena listed here stay in the code but are left out of the menu and Dream.
 // 3 Starfall Ocean, 5 Tree of Creation
-const hiddenFx=[3,5];
+
 // Each Dream chapter pairs a landscape and a phenomenon, with a shared dissolve.
-const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[0,10],[4,4],[0,7],[4,5],[4,8],[3,11],[2,0],[3,9],[5,0],[6,0],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
+const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[0,10],[4,4],[0,7],[4,5],[4,8],[3,11],[2,0],[3,9],[5,0],[6,0],[7,19],[8,13],[9,15],[10,14],[11,16],[12,18],[14,17],[0,12],[13,19],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
 const dreamCalm=92*dreamChapters.length,dreamLoop=dreamCalm+300;
 function dreamPair(channel,initial){
  const age=freeTime%dreamLoop;
@@ -1467,18 +1351,22 @@ function dreamPair(channel,initial){
  return [prev,dreamChapters[k][channel],smooth(age%92,0,18),age%92]
 }
 function updateWorld(dt){
- U.journeyLift.value=0;
- if(route===7){
+ U.journeyLift.value=0;U.voyageHeight.value=0;
+ if(route===JOURNEY){
   const k=journeyIndex(clock),start=stops[k];
-  const next=itinerary[k][1],prev=k?itinerary[k-1][1]:next;
+  let next=itinerary[k][1],prev=k?itinerary[k-1][1]:next;
+  if(program===programs.beyond&&clock>=766&&clock<840)next=4;
+  if(program===programs.beyond&&clock>=840&&clock<860)prev=4;
   timedWorld(prev,next,smooth(clock,start,start+20));
-  U.journeyLift.value=smooth(clock,325,470);
+  U.journeyLift.value=program===programs.classic?smooth(clock,325,470):program===programs.beyond?smooth(clock,170,345):0;
+  if(program===programs.beyond)U.voyageHeight.value=.13*windowed(clock,57,125,231,342);
+  selectedWorld=next;sceneFade=1;
   $('#journeyPart').value=k;
  }else if(dream){
   // A flight through the Wormhole changes the landscape within its chapter.
   const [prev,next,a,age]=dreamPair(0,selectedWorld),[fxPrev,fxNext]=dreamPair(1,selectedFx);
   timedWorld(fxPrev===9?beyond(prev,passages(age+92)):prev,fxNext===9?beyond(next,passages(age)):next,a);
- }else if(route===8){
+ }else if(route===ASCENSION){
   timedWorld(selectedWorld,0,smooth(clock,76,114));sceneFade=1
  }else if(sceneFade<1){
   sceneFade=Math.min(1,sceneFade+dt/1.65);
@@ -1498,7 +1386,8 @@ function renderWorld(dt,beat){
  U.lift.value=l*(1-.75*cover)+.132*cover;
  U.pan.value=p*(1-.65*cover)+.105*worldWeights[2]-.2*worldWeights[5];
  update8(dt);updatePhenomena(dt);
- canvas.style.opacity=route===8?String(.025+.975*smooth(clock,0,1.3)*(1-smooth(clock,178,180))):'1';
+ ambience.update(audible&&playing&&$('#ambient').checked&&!document.hidden,level,worldWeights,fx,U.time.value,U.zoom.value,eventAge[6]%70);
+ canvas.style.opacity=route===ASCENSION?String(.025+.975*smooth(clock,0,1.3)*(1-smooth(clock,178,180))):'1';
  const amount=U.amount.value;
  if(dream)U.amount.value*=.52+.48*fx[0];
  render5(dt,beat);
@@ -1507,13 +1396,13 @@ function renderWorld(dt,beat){
  U.bank.value=originalBank;U.zoom.value=z;U.lift.value=l;U.pan.value=p;
 }
 function startJourney(){
- if(dream)dreamOff();cycle(false);launch(7);menuState(false)
+ if(dream)dreamOff();cycle(false);palette(0);blending(-1);choose(0);launch(7);menuState(false)
 }
 function routeBadge(){
- const touring=route===7;
+ const touring=route===JOURNEY;
  $('#journeyPart').hidden=!touring;$('#journey').classList.toggle('active',touring);
  $('#journey').setAttribute('aria-pressed',String(touring));
- $('#startJourney').textContent=touring?'Journey neu starten':'Journey starten · 15:00';
+ $('#startJourney').textContent=touring?'Journey neu starten':'Journey starten · '+ts(program.duration);
 }
 function setupWorlds(){
  worldNames.forEach((name,i)=>{
@@ -1524,15 +1413,16 @@ function setupWorlds(){
   card.append(pic,label,note);card.onclick=()=>{
    pickWorld(i);
    // The ice giant and the clouds come with their own light and colours, not in the gold of the opening flight.
-   if(i>=5&&$('#pairWorld').checked){pickFx(0);if(paletteIndex===8)palette(0)}
+   if(i>=5&&$('#pairWorld').checked){pickFx(i===13?19:0);if(paletteIndex===8)palette(0)}
    menuState(false)
   };
   $('#worldCards').append(card)
  });
- itinerary.forEach(([start,,name],i)=>$('#journeyPart').add(new Option(ts(start)+' · '+name,i)));
+ for(const [key,p] of Object.entries({...programs,infinity:{name:'Infinity',duration:0}}))$('#program').add(new Option(p.name+' · '+(p.duration?ts(p.duration):'∞'),key));
+ setProgram('beyond');$('#program').onchange=e=>{setProgram(e.target.value);startJourney()};
  $('#journeyPart').onchange=e=>{seek(stops[+e.target.value]);e.target.blur()};
  $('#worldButton').onclick=()=>panel(4);$('#startJourney').onclick=startJourney;
- $('#journey').onclick=()=>{if(route===7)launch(0);else startJourney()};
+ $('#journey').onclick=()=>{if(route===JOURNEY)launch(0);else startJourney()};
  addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
   if(e.key.toLowerCase()==='w')panel(4);
@@ -1543,13 +1433,13 @@ function setupWorlds(){
 
 import galaxySource from '../phenomena/galaxy.glsl';
 import strandSource from '../phenomena/filament.glsl';
-const phenomenonNames=['Original','Celestial Falls','Reverse Gravity','Starfall Ocean','Aurora Veil','Tree of Creation','Supernova','Star Eater','Pulsar','Wormhole','Quasar','Comet'];
+
 const shownPhenomena=phenomenonNames.map((_,i)=>i).filter(i=>!hiddenFx.includes(i));
-const homes=[0,4,1,3,4,4,3,0,4,4,0,0], fx=new Float32Array([0,1,0,0,0,0,0,0,0,0,0,0]);
+const fx=new Float32Array(phenomenonNames.length);fx[1]=1;
 let selectedFx=1,shownFx=-1,fxFade=1,oldFx=fx.slice();
 const galaxy=mat(galaxySource);
 galaxy.transparent=true;galaxy.depthWrite=galaxy.depthTest=false;
-for(const [key,value] of Object.entries({fx,ascent:new T.Vector4(),beacon:new T.Vector2(),travelSign:1,effect:1,powerScale:1,streamClock:0,skyMix:1}))U[key]={value};
+for(const [key,value] of Object.entries({fx:fx.subarray(0,12),ascent:new T.Vector4(),beacon:new T.Vector2(),travelSign:1,effect:1,powerScale:1,streamClock:0,skyMix:1}))U[key]={value};
 for(const row of [
  ['glowPower','Stromintensität',0,3,1],['strandCount','Lichtfasern',100,3000,1600,50],
  ['streamWidth','Breite',.2,2.4,1],['flowDirection','Richtung',-1,1,0,1],
@@ -1616,6 +1506,7 @@ function drawPhenomena(){
  if(fx[0]>.99999)return;
  gl.autoClear=false;
  if(mix>.00001&&event<.99999)draw(galaxy,levels[0]);
+ if(U.cosmos.value.some(v=>v>.00001))draw(cosmos,levels[0]);
  if(event>.00001)draw(events,levels[0]);
  if(fx[10]>.00001)draw(quasar,levels[0]);
  if(fx[11]>.00001)draw(comet,levels[0]);
@@ -1637,16 +1528,24 @@ function within(x,limit){const k=.7*limit,over=Math.abs(x)-k;return over<=0?x:Ma
 // Path of the comet: time, place on screen (x in half widths) and distance. Among the stars it comes
 // in from afar, the view keeps up with it for a while, then it overtakes. Over land it crosses the sky.
 // Events run on their own clocks. Each repeats after a quiet end.
-const eventAge=new Float32Array(12),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46,comet:44},crossingAt=46;
-const nextWorld=[4,2,0,5,3,6,1];
+const eventAge=new Float32Array(phenomenonNames.length),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46,comet:44},crossingAt=46;
+const nextWorld=[4,2,0,5,3,6,1,6,4,3,2,5,3,0,1];
+U.cosmos={value:fx.subarray(12)};U.ages={value:eventAge.subarray(12)};
+const cosmos=mat(cosmosSource);
+cosmos.transparent=true;cosmos.blending=T.AdditiveBlending;cosmos.depthTest=cosmos.depthWrite=false;
 let starView=0,quasarTurn=0,quasarLift=0,lastYaw=0,lastTilt=.2,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
 function beyond(world,times){for(let i=0;i<times%7;i++)world=nextWorld[world];return world}
+const warm9=new T.Vector3(.65,.27,.09),cold9=new T.Vector3(.09,.34,.68);
 function updateEvents(dt){
- if(dream){
+ if(route===JOURNEY){
+  const k=journeyIndex(clock),row=itinerary[k];
+  if(k)eventAge[itinerary[k-1][3]]=clock-itinerary[k-1][0];
+  eventAge[row[3]]=clock-row[0];if(program===programs.beyond&&row[3]===9)eventAge[9]=Math.min(63,eventAge[9]);
+ }else if(dream){
   const [prev,next,,age]=dreamPair(1,selectedFx);
   if(age!==undefined){eventAge[prev]=92+age;eventAge[next]=age}
- }else if(playing)for(let i=6;i<12;i++)eventAge[i]+=dt*speed*settings.dilation*settings.flowRate;
+ }else if(playing)for(let i=6;i<eventAge.length;i++)eventAge[i]+=dt*speed*settings.dilation*settings.flowRate;
  const free=worldWeights[0],glow=settings.glowPower,{sin,cos,exp,pow,PI}=Math;
  const event=fx[6]+fx[8]+fx[9]+fx[10]+fx[11];
  U.eventSky.value=event;
@@ -1662,6 +1561,9 @@ function updateEvents(dt){
   const cool=smooth(age,0,2)*(1-smooth(age,7,26));
   U.novaLight.value.set(1.02-.35*cool,.86-.06*cool,.72+.32*cool).multiplyScalar(light);
  }
+ if(U.quietMode.value){U.nova.value.w*=.48;U.nova.value.z=Math.min(1.3,U.nova.value.z);U.novaLight.value.multiplyScalar(.25)}
+ const light9=fx[12]+fx[14]+fx[15]+.4*fx[18],ice9=fx[13]*(.55+.25*cos(eventAge[13]*2.7))+fx[16]+fx[17]*.38;
+ U.novaLight.value.addScaledVector(warm9,light9*settings.groundLight).addScaledVector(cold9,ice9*settings.groundLight);
  // Star Eater: approach, stretching, the stream, the last light.
  {
   const t=eventAge[7]%cycles.eater,shrink=smooth(t,30,65);
@@ -1723,13 +1625,13 @@ function updateEvents(dt){
  }
  // Wormhole: it opens, drifts closer and swallows the view. Journey and Ascension keep their route.
  {
-  const t=eventAge[9],tied=!dream&&(route===7||route===8),count=tied?0:passages(t);
+  const t=eventAge[9],tied=!dream&&((route===JOURNEY&&program!==programs.beyond)||route===ASCENSION),count=tied?0:passages(t);
   const left=tied?999:crossingAt+count*cycles.portal-t,since=count?t-(crossingAt+(count-1)*cycles.portal):99;
   const opening=count?smooth(since,5,13):smooth(t,.4,7);
-  const size=.15*opening*(1+.035*sin(t*.9))*(1+pow(7/(left+.3),2));
+  const size=(program===programs.beyond&&route===JOURNEY?1-smooth(t,53,63):1)*.15*opening*(1+.035*sin(t*.9))*(1+pow(7/(left+.3),2));
   U.portal.value.set(fx[9]*size,fx[9]*Math.max(1-smooth(left,.45,1.7),count?1-smooth(since,.25,1.8):0),glow,1);
   if(fx[9]<.001)U.portal.value.set(0,0,1,1);
-  if(!dream&&fx[9]>.5&&count>passed){
+  if(!dream&&route!==JOURNEY&&fx[9]>.5&&count>passed){
    selectedWorld=nextWorld[selectedWorld];sceneFade=1;worldWeights.fill(0);worldWeights[selectedWorld]=1;worldMenu(selectedWorld)
   }
   passed=count;
@@ -1743,12 +1645,15 @@ function showFx(i){
 }
 function pickFx(i,pair=false){
  selectedFx=i;oldFx.set(fx);fxFade=0;dirty=true;showFx(i);eventAge[i]=0;if(i===7)starView=0;
- if(pair&&(route===7||route===9))pickWorld(activeWorld);
+ if(pair&&(route===JOURNEY||route===ABYSS))pickWorld(activeWorld);
  if(pair&&$('#pairWorld').checked)pickWorld(homes[i])
 }
 function updatePhenomena(dt){
  if(playing)U.streamClock.value+=dt*speed*settings.dilation*settings.flowRate;
- if(dream){
+ if(route===JOURNEY){
+  const k=journeyIndex(clock),row=itinerary[k],a=smooth(clock-row[0],0,9),prev=itinerary[Math.max(0,k-1)][3];
+  selectedFx=row[3];fx.fill(0);fx[prev]=1-a;fx[selectedFx]+=a;showFx(a<.5?prev:selectedFx);fxFade=1
+ }else if(dream){
   const [prev,next,a]=dreamPair(1,selectedFx);
   fx.fill(0);fx[prev]=1-a;fx[next]+=a;showFx(a<.5?prev:next)
  }else if(fxFade<1){
@@ -1757,7 +1662,7 @@ function updatePhenomena(dt){
  }
  // Let Dream drift through the falls and back before the next scene change.
  const drift=dream&&freeTime%dreamLoop<92?windowed(freeTime%dreamLoop,22,56,60,90):0;
- const t=route===8?clock:drift*106,arc=route===8?1-smooth(t,22,68):0;
+ const t=route===ASCENSION?clock:drift*106,arc=route===ASCENSION?1-smooth(t,22,68):0;
  const rise=.22*windowed(t,104,151,152,174);
  const approach=.72*windowed(t,43,103,143,168)+.21*windowed(t,82,106,108,134);
  const high=smooth(t,148,174);
@@ -1775,7 +1680,7 @@ function ascend(){
 shownPhenomena.forEach(i=>{
  const name=phenomenonNames[i],b=document.createElement('button'),pic=new Image(),label=document.createElement('strong');
  pic.alt='';pic.src=effectImages[i];label.textContent=name;b.append(pic,label);
- b.onclick=()=>{if(dream)dreamOff();if(!i&&route===8){const resume=playing;launch(0);if(!resume)$("#play").click()}pickFx(i,true);
+ b.onclick=()=>{if(dream)dreamOff();if(!i&&route===ASCENSION){const resume=playing;launch(0);if(!resume)$("#play").click()}pickFx(i,true);
   // Quasar and Comet start in their own colours, not in the gold of the opening flight.
   if(i>9&&paletteIndex===8&&$('#pairWorld').checked)palette(0);
   menuState(false)};
@@ -1800,23 +1705,14 @@ for(const row of [
 U.abyss={value:new T.Vector4()};
 U.eddyTime={value:0};
 U.eddies={value:Array.from({length:6},()=>new T.Vector4())};
-function abyssPose(t){
- const ramp=(a,b)=>smooth(t,a,b);
- const low=windowed(t,44,114,224,288),orbit=ramp(117,204),close=windowed(t,200,257,262,298);
- const angle=orbit*2*Math.PI;
- return [.29-.224*low+.06*close,.42+.45*ramp(0,98)+.39*low+.87*close-.45*ramp(267,300),
- -.69+.47*ramp(5,104)+.13*Math.sin(angle)+.14*close-.47*ramp(267,300),
- .042*Math.sin(angle)+.062*Math.sin(t*.02094395),.024+.119*low+.05*close,
- base+2*Math.PI*ramp(0,300)+angle*.24-.24*2*Math.PI*ramp(206,300)]
-}
 function update8(dt){
- const auto=dream?freeTime%dreamLoop-dreamCalm:-1,t=route===9?clock:auto;
+ const auto=dream?freeTime%dreamLoop-dreamCalm:-1,t=route===ABYSS?clock:auto;
  const low=windowed(t,54,102,233,269);
  const orbit=smooth(t,120,200)*Math.PI*2;
  const dust=windowed(t,192,209,221,242);
  const close=windowed(t,227,251,264,284);
  const portrait=U.res.value.x<U.res.value.y;
- const weight=route===9?1:windowed(auto,0,18,282,300);
+ const weight=route===ABYSS?1:windowed(auto,0,18,282,300);
  U.bank.value+=settings.roll8*Math.PI/180-(portrait?.29:0)*weight;
  U.zoom.value*=portrait?1-.1*weight:1;
  U.abyss.value.set(low,.84-.49*low+.08*Math.sin(orbit),dust,close);
@@ -1842,3 +1738,33 @@ if(location.hash==='#abyss'||(!location.hash&&!load('last',null))){
  startAbyss();worldWeights.fill(0);worldWeights[0]=1;fx.fill(0);fx[0]=1;sceneFade=fxFade=1;
  entry=null;phase=fadeColor=0;updateArt(3);
 }else if(location.hash==='#ascension')ascend();else if(location.hash==='#journey')startJourney();else if(location.hash==='#dream')toggleDream();
+
+let sleepId
+$('#sleep').onchange=e=>{
+ clearTimeout(sleepId)
+ const minutes=Number(e.target.value)
+ if(minutes)sleepId=setTimeout(()=>{
+  if(playing)$('#play').click()
+  $('#sleep').value='0';wakeUI();notify('Schlaftimer beendet')
+ },minutes*60000)
+}
+$('#quiet').onchange=e=>{U.quietMode.value=Number(e.target.checked);dirty=true}
+$('#ambient').onchange=()=>{if(!$('#ambient').checked)ambience.mute()}
+navigation({setProgram,startJourney,explore(){
+ if(dream)dreamOff()
+ if(route>=JOURNEY)launch(FREE)
+ panel(4,true)
+},dream(){if(!dream)toggleDream()},studio(){panel(2,true)},wake:wakeUI})
+
+// Compile the next full-screen passes during idle time without changing the displayed frame.
+if('requestIdleCallback' in window){
+ const queue=[landscape,cosmos,cloudPass,cloudJoin,events,wormhole]
+ const warm=async()=>{
+  if(document.hidden||gl.getContext().isContextLost())return
+  const scene=new T.Scene()
+  scene.add(new T.Mesh(quad.geometry,queue.shift()))
+  try{await gl.compileAsync(scene,cam)}catch(error){console.warn('Shader-Vorladen',error)}
+  if(queue.length)requestIdleCallback(warm)
+ }
+ requestIdleCallback(warm)
+}

@@ -254,7 +254,7 @@ vec3 fog(vec3 p,float ds,float part,float L,float dh,float da,float wind,inout f
  tint=mix(tint,vec3(.57,.81,1.),smoothstep(1.18,1.84,g+.32*(ribbon-.25)));
  float loose=smoothstep(.25,.8,wind);
  float pulse=mix(pow(max(0.,cos(shear*3.-time*1.95)),24.),.08,loose);
- float flare=pulse*pow(max(0.,sin(.87*time+2.*r)),8.);
+ float flare=pulse*(.24+1.4*pow(.5+.5*sin(.36*time+.54*sin(.71*time)),3.))*pow(max(0.,sin(.87*time+2.*r)),8.);
  float radiance=pow(3.55/max(3.,r),2.65)*g*(.312+flare*1.28+.17*wake);
  float absorb=tau<.001?1.:(1.-exp(-tau))/tau;
  vec3 result=tint*path*radiance*absorb*max(.025,1.-.68*soot);
@@ -262,6 +262,8 @@ vec3 fog(vec3 p,float ds,float part,float L,float dh,float da,float wind,inout f
  float arc=sin(2.*shear-.54*time);
  float height=1.98*arc+.54*sin(6.*shear+time*.28)+.46*(f-.5);
  float strand=sheet(5.7,h-height-.5*dh,h-height+.5*dh)*pow(max(0.,sin(3.*shear-.51*time)),6.);
+ float loopOffset=.22+.13*sin(7.*shear+.3*time);
+ strand+=.31*sheet(9.,h-height-loopOffset-.5*dh,h-height-loopOffset+.5*dh)*pow(max(0.,sin(3.*shear-.51*time)),5.);
  strand=mix(strand,.0095*(1.-smoothstep(1.4,3.,abs(h))),loose);
  result+=fieldStrength*edge*strand*vec3(1.,.34,.067)*part*min(ds,.7*reach)*(.32+.68*ribbon)*(.15+.45*pow(sin(.34*time+r*.39)*.5+.5,3.));
  // Volumetric shafts. Turned too far within one sample, they blend into their mean.

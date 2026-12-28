@@ -1,6 +1,6 @@
 <div id="artbar">
 <button id="dream" aria-pressed="false" title="Dream-Modus (D)"><svg viewBox="0 0 24 24"><path d="M12 1Q12 12 23 12Q12 12 12 23Q12 12 1 12Q12 12 12 1Z"/></svg>Dream</button>
-<button id="journey" title="Journey · 15 Minuten (J)">Journey</button><button id="fxButton">Phänomene</button><button id="worldButton">Szenen</button><button id="openArt" aria-expanded="false" title="Stile (S)"><span id="current"></span> ▾</button>
+<button id="journey" title="Journey · Reisen (J)">Journey</button><button id="fxButton">Phänomene</button><button id="worldButton">Szenen</button><button id="openArt" aria-expanded="false" title="Stile (S)"><span id="current"></span> ▾</button>
 <button id="instruments" title="Labor und Aufnahme (L)">Studio</button></div>
 <div id="studio" hidden>
 <div id="tabs"><button>Stile</button><button>Reise</button><button>Labor</button><button>Export</button><button>Szenen</button><button title="Phänomene">Effekte</button><button id="dismiss" aria-label="Schließen">×</button></div>
@@ -16,7 +16,7 @@
 </div>
 <div class="pane" hidden>
 <div class="line"><label for="route">Kamerafahrt</label><select id="route"></select></div>
-<div class="actions"><button id="abyssButton">Into the Abyss · 05:00</button></div><p id="routeInfo"></p>
+<div class="line"><label for="program">Reise</label><select id="program"></select></div><div class="line"><label for="sleep">Schlaftimer</label><select id="sleep"><option value="0">Aus</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></div><div class="line"><label for="quiet">Lichtblitze reduzieren</label><input id="quiet" type="checkbox"></div><div class="line"><label for="ambient">Raumklang</label><input id="ambient" type="checkbox" checked></div><div class="actions"><button id="abyssButton">Into the Abyss · 05:00</button></div><p id="routeInfo"></p>
 <div class="actions"><button id="restart">Neu starten</button><button id="zen">Zen-Modus</button></div>
 <div class="line"><b>Automatik</b></div>
 <div class="actions"><button id="dream2">✧ Dream</button><button id="gallery">Galerie</button></div>
@@ -24,7 +24,7 @@
 <div id="pace"></div>
 <div class="line"><label for="idle">Bedienung ausblenden</label><input id="idle" type="checkbox" checked></div>
 <div class="line"><label for="showFPS">Bildrate anzeigen</label><input id="showFPS" type="checkbox"></div>
-<div class="line"><label for="optimize">Auflösung automatisch anpassen</label><input id="optimize" type="checkbox"></div>
+<div class="line"><label for="optimize">Auflösung automatisch anpassen</label><input id="optimize" checked type="checkbox"></div>
 <p>D · Dream &nbsp; G · Galerie &nbsp; H · Oberfläche &nbsp; K · Filmflug</p>
 </div>
 <div class="pane" hidden>
@@ -49,8 +49,8 @@
 <div class="pane" hidden>
 <div class="line"><b>Schauplatz</b><span id="worldNow"></span></div>
 <div id="worldCards"></div>
-<div class="actions"><button id="startJourney">Journey starten · 15:00</button></div>
-<p>Journey verbindet fünf der sieben Schauplätze in einer 15-minütigen Schleife. Mit Dream wechseln Welten, Phänomene, Stile und Farben automatisch.</p>
+<div class="actions"><button id="startJourney">Journey starten · 20:00</button></div>
+<p>Wähle eine Reise und springe über die Zeitleiste zu einem Kapitel. Mit Dream wechseln Welten, Phänomene, Stile und Farben automatisch.</p>
 <p>W · Szenen &nbsp; J · Journey &nbsp; D · Dream</p>
 </div>
 

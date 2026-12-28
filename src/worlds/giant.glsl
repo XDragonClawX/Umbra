@@ -83,13 +83,14 @@ vec3 iceGiant(vec2 p,vec3 bg){
   float toRing=-(dot(ray*t,ringUp)+height)/dot(L,ringUp);
   if(toRing>0.){
    float r=length(ray*t+L*toRing-giant);
-   day*=1.-.42*ringProfile(r,.03).x*smoothstep(1.48,1.6,r)*(1.-smoothstep(2.05,2.12,r));
+   day*=1.-.42*ringProfile(r+.007*sin(.045*time),.03).x*smoothstep(1.48,1.6,r)*(1.-smoothstep(2.05,2.12,r));
   }
   vec3 gas=mix(vec3(.004,.022,.030),vec3(.075,.33,.41),smoothstep(0.,.42,day));
   gas=mix(gas,vec3(.36,.71,.79),smoothstep(.30,.92,day));
   gas*=.88+.42*(bands-.5)+.16*(drift-.5);
   gas+=vec3(.62,.80,.84)*wisps*day*.62;
   float rim=pow(1.-face,3.2);
+  gas+=vec3(.14,.46,.95)*pow(1.-face,7.)*(.13+day);
   gas+=vec3(.42,.78,.88)*rim*day*.55+vec3(1.,.98,.92)*pow(1.-face,2.2)*pow(sat(sun),5.)*1.15;
   gas*=mix(.62,1.,smoothstep(0.,.30,face+.35*day));
   gas+=novaLight*vec3(.10,.22,.26)*(.25+.75*sat(dot(N,normalize(vec3(eventPos-p,.12)))+.3));

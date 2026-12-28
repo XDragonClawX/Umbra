@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: umbra-public-demo
+  group: umbra-public-demo-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

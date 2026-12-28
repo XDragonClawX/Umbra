@@ -1,8 +1,8 @@
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
-const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',headless:true,args:['--enable-unsafe-swiftshader','--disable-gpu-sandbox']})
+const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',headless:true,args:['--enable-unsafe-swiftshader']})
 try{
-const page=await browser.newPage({viewport:{width:800,height:450}})
+const page=await browser.newPage({viewport:{width:1200,height:675}})
 const errors=[]
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)})
 page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text().slice(0,2000))}})
