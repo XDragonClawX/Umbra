@@ -1,9 +1,20 @@
-import {build} from 'esbuild';
-import fs from 'node:fs';
-const read=p=>fs.readFileSync(p,'utf8'),b64=p=>fs.readFileSync(p).toString('base64');
-const images=Array.from({length:7},(_,i)=>'data:image/jpeg;base64,'+b64('scenes/'+i+'.jpg'));
-const effects=Array.from({length:12},(_,i)=>'data:image/jpeg;base64,'+b64('effects/'+i+'.jpg'));
-const js=(await build({entryPoints:['main8.js'],bundle:true,minify:true,write:false,define:{effectImages:JSON.stringify(effects),worldImages:JSON.stringify(images)},loader:{'.glsl':'text'}})).outputFiles[0].text;
-let html=read('ui.html').replaceAll('3.0','8.0').replace('8.0 · Kerr','8.0 · Abyssal Gravity').replace('Kerr • Schwarzes Loch','Abyssal Gravity').replace('<select id="chapter"','<select id="flightName" aria-label="Kamerafahrt"></select><select id="journeyPart" aria-label="Journey-Kapitel" hidden></select><select id="chapter"').replace('</style>',read('art.css')+read('five.css')+read('worlds.css')+read('seven.css')+read('eight.css')+'</style>').replace('<audio id="asmr"',read('panel8.html')+'<audio id="asmr"').replace('THUMBS',b64('thumb.jpg'));
-html=html.replace('SOFTDATA',b64('Umbra-ASMR.mp3')).replace('MUSICDATA',b64('Umbra-Soundtrack.mp3')).replace('SCRIPT',()=>js.replaceAll('</script','<\\/script'));
-fs.writeFileSync('index.html',html+'<!--'+read('node_modules/three/LICENSE')+'-->');
+import {build} from 'esbuild'
+import fs from 'node:fs'
+import {worldNames} from './src/worlds/catalog.js'
+const read=p=>fs.readFileSync(p,'utf8').replaceAll('\r\n','\n')
+const media=p=>fs.readFileSync('assets/'+p).toString('base64')
+const cards=(dir,n)=>Array.from({length:n},(_,i)=>{
+ const p=dir+'/'+i+'.jpg'
+ return fs.existsSync('assets/'+p)?'data:image/jpeg;base64,'+media(p):''
+})
+const dev=process.argv.includes('--dev')
+const bundle=await build({entryPoints:['src/core/Renderer.js'],bundle:true,minify:!dev,write:false,
+ sourcemap:dev?'inline':false,loader:{'.glsl':'text'},
+ define:{effectImages:JSON.stringify(cards('effects',20)),worldImages:JSON.stringify(cards('scenes',worldNames.length))}})
+const slots={styles:read('src/ui/base.css')+'\n'+read('src/ui/theme.css'),studio:read('src/ui/studio.html'),home:read('src/ui/home.html'),
+ THUMBS:media('thumb.jpg'),SOFTDATA:media('Umbra-ASMR.mp3'),MUSICDATA:media('Umbra-Soundtrack.mp3'),
+ SCRIPT:bundle.outputFiles[0].text.replaceAll('</script','<\\/script')}
+const html=read('src/ui/index.html').replace(/\{\{(\w+)\}\}|THUMBS|SOFTDATA|MUSICDATA|SCRIPT/g,(match,key)=>slots[key||match])
+fs.mkdirSync('dist',{recursive:true})
+fs.writeFileSync(dev?'dist/dev.html':'dist/index.html',html+'<!--'+read('node_modules/three/LICENSE')+'-->')
+

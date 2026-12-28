@@ -1,5 +1,9 @@
+import { journeyPose } from '../journeys/camera.js';
+import { follow, crossing, chase } from '../phenomena/cometPath.js';
+import { itinerary, stops } from '../journeys/classic.js';
+import { worldNames, worldLabels } from '../worlds/catalog.js';
 import * as T from "three";
-import lensSource from './lens8.glsl';
+import lensSource from '../shaders/lens.glsl';
 const $=s=>document.querySelector(s), canvas=$('canvas'),gl=new T.WebGLRenderer({canvas,antialias:false});
 const quad=new T.Mesh(new T.PlaneGeometry(2,2)),cam=new T.OrthographicCamera(-1,1,1,-1,0,2);
 quad.frustumCulled=false;
@@ -51,25 +55,25 @@ let levels=Array.from({length:7},(_,i)=>new T.WebGLRenderTarget(1,1,{depthBuffer
 levels.forEach((v,i)=>uniforms['b'+i]=v.texture);
 for(let k in uniforms) U[k]={value:uniforms[k]};
 function mat(fragmentShader){return new T.ShaderMaterial({uniforms:U,vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader})}
-import artFrag from './art8.glsl';
+import artFrag from '../postprocessing/art.glsl';
 const plate=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
 const weights=new Float32Array([1,0,0,0,0,0,0,0,0]);
 Object.assign(U,{plate:{value:plate.texture},styles:{value:weights},amount:{value:1},colorMix:{value:0},lowTone:{value:new T.Vector3()},midTone:{value:new T.Vector3()},highTone:{value:new T.Vector3()}});
 const artistic=mat(artFrag);
-import orbitSource from './orbit8.glsl';
-import eventSource from './events8.glsl';
-import quasarSource from './quasar8.glsl';
-import cometSource from './comet8.glsl';
-import starSource from './star8.glsl';
-import portalSource from './portal8.glsl';
-import worldSource from './worlds7.glsl';
-import toneSource from './tone8.glsl';
-import giantSource from './giant8.glsl';
-import iceSource from './ice8.glsl';
-import cloudSource from './clouds8.glsl';
+import orbitSource from '../shaders/orbit.glsl';
+import eventSource from '../phenomena/events.glsl';
+import quasarSource from '../phenomena/quasar.glsl';
+import cometSource from '../phenomena/comet.glsl';
+import starSource from '../phenomena/star.glsl';
+import portalSource from '../phenomena/portal.glsl';
+import worldSource from '../worlds/worlds.glsl';
+import toneSource from '../postprocessing/tone.glsl';
+import giantSource from '../worlds/giant.glsl';
+import iceSource from '../worlds/ice.glsl';
+import cloudSource from '../worlds/clouds.glsl';
 const [,cloudBake,cloudShared,cloudMarch,cloudGather,cloudScene]=cloudSource.split(/\/\/(?:BAKE|SHARED|PASS|GATHER|SCENE)\r?\n/);
 const frag=lensSource.replace('//CLOUDS',cloudShared);
-import ridgeSource from './ridge8.glsl';
+import ridgeSource from '../worlds/ridge.glsl';
 // All pixels of a column look over the same stretch of ground. Its profile is worked out once per
 // column, as the steepest line of sight up to each depth, instead of marching every pixel.
 const profiled=levels[0].texture.type===T.HalfFloatType;
@@ -1262,7 +1266,7 @@ function launch(i){
 $('#restart').onclick=()=>{if(dream)dreamOff();launch(route);syncSound(true)};
 function path5(t){
  if(route===9)return abyssPose(t);
- if(route===7)return journeyPose(t);
+ if(route===7)return journeyPose(t,base,windowed);
  if(route===8){
   const k=smooth(t,0,180),d=windowed(t,40,107,117,166);
   return [.13+1.25*k,.68+1.12*d,.16*Math.sin(k*7),.09*Math.sin(k*10),.045*k,base+3.7*k]
@@ -1430,13 +1434,6 @@ $('#movie').onclick=async()=>{
  recorder.start(1000);$('#recording').hidden=false;$('#quality').disabled=true;$('#movie').textContent='Stoppen und speichern';menuState(false)
  }catch(err){recordingLock=false;$('#aspect8').disabled=false;size();stream?.getTracks().forEach(t=>t.stop());recorder=null;notify('Aufnahme fehlgeschlagen · '+err.message)}
 };
-const worldNames=['Deep Space','Last Horizon','Rings of Eternity','Silent Shore','Frozen World','Rings of Uranus','Sea of Clouds'];
-const worldLabels=['Freier Weltraum','Planetenrand','Planetenringe','Ozean','Eislandschaft','Eisriese','Wolkenmeer'];
-const itinerary=[
- [0,3,'Silent Shore'],[150,4,'Frozen World'],[300,1,'Last Horizon'],[450,2,'Rings of Eternity'],
- [600,0,'Anflug'],[720,0,'Scheibendurchflug'],[840,3,'Heimkehr']
-];
-const stops=itinerary.map(x=>x[0]);
 let selectedWorld=4,sceneFade=1,sceneFrom=worldWeights.slice(),activeWorld=-1;
 function worldMenu(i){
  if(activeWorld===i)return;
@@ -1489,15 +1486,6 @@ function updateWorld(dt){
   worldWeights.forEach((v,j)=>worldWeights[j]=sceneFrom[j]*(1-a)+(j===selectedWorld?a:0));
   dirty=sceneFade<1||dirty;
  }
-}
-function journeyPose(t){
- const s=Math.sin,c=Math.cos,a=t*Math.PI/450;
- const high=windowed(t,225,370,441,570),rise=windowed(t,479,565,650,703);
- const approach=windowed(t,595,748,803,878);
- const dive=windowed(t,720,774,788,846);
- return [.18+.5*high+.93*rise+.092*s(a*7)-.16*dive,
- .85+.09*c(6*a)-.24*high+.96*approach+.72*dive,
- .12*s(a*5)-.08*dive,.062*s(a*4),.024*c(7*a),base+3*a-.43*s(3*a)]
 }
 function renderWorld(dt,beat){
  updateWorld(dt);
@@ -1553,8 +1541,8 @@ function setupWorlds(){
  worldMenu(selectedWorld);
 }
 
-import galaxySource from './galaxy7.glsl';
-import strandSource from './filament7.glsl';
+import galaxySource from '../phenomena/galaxy.glsl';
+import strandSource from '../phenomena/filament.glsl';
 const phenomenonNames=['Original','Celestial Falls','Reverse Gravity','Starfall Ocean','Aurora Veil','Tree of Creation','Supernova','Star Eater','Pulsar','Wormhole','Quasar','Comet'];
 const shownPhenomena=phenomenonNames.map((_,i)=>i).filter(i=>!hiddenFx.includes(i));
 const homes=[0,4,1,3,4,4,3,0,4,4,0,0], fx=new Float32Array([0,1,0,0,0,0,0,0,0,0,0,0]);
@@ -1648,15 +1636,6 @@ function drawPhenomena(){
 function within(x,limit){const k=.7*limit,over=Math.abs(x)-k;return over<=0?x:Math.sign(x)*(k+.3*limit*Math.tanh(over/(.3*limit)))}
 // Path of the comet: time, place on screen (x in half widths) and distance. Among the stars it comes
 // in from afar, the view keeps up with it for a while, then it overtakes. Over land it crosses the sky.
-const chase=[[0,.60,.32,11],[4,.42,.22,4.6],[9,.05,.02,1.8],[16,-.42,-.16,1.1],[23,-.06,-.06,1.35],[30,-.42,-.17,1],[34.5,-.62,-.24,.72],[38,-1.5,-.62,.5],[41,-3.6,-1.6,.42],[44,-6,-2.7,.4]];
-const crossing=[[0,.72,.19,4.2],[6,.52,.15,2.2],[16,.18,.08,1.4],[26,-.28,.01,1.1],[35,-.78,-.04,1],[40,-1.25,-.09,1],[44,-1.8,-.15,1]];
-function follow(path,t){
- let i=1;while(i<path.length-2&&t>path[i][0])i++;
- const at=j=>path[Math.min(path.length-1,Math.max(0,j))],a=at(i-1),b=at(i),h=b[0]-a[0],u=Math.min(1,Math.max(0,(t-a[0])/h));
- const value=(p,k)=>k===3?Math.log(p[3]):p[k],slope=(p,q,k)=>q[0]===p[0]?0:(value(q,k)-value(p,k))/(q[0]-p[0]);
- return [1,2,3].map(k=>{const p=value(a,k),q=value(b,k),m=slope(at(i-2),b,k)*h,n=slope(a,at(i+1),k)*h;
-  return p+u*(m+u*(3*(q-p)-2*m-n+u*(2*(p-q)+m+n)))});
-}
 // Events run on their own clocks. Each repeats after a quiet end.
 const eventAge=new Float32Array(12),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46,comet:44},crossingAt=46;
 const nextWorld=[4,2,0,5,3,6,1];

@@ -1,8 +1,0 @@
-#fxcards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-#studio #fxcards button{display:block;height:auto;padding:0 0 9px;overflow:hidden;text-align:left;background:#ffffff06}
-#studio #fxcards button[aria-pressed=true]{border-color:#ffcd8b;background:#ffb25614}
-#fxcards img{width:100%;height:88px;display:block;object-fit:cover;margin-bottom:8px}
-#fxcards strong{padding-left:9px;font:12px Arial;letter-spacing:0;text-transform:none}
-#artbar #fxButton,#fxNow,#studio #ascend{color:#ffdcad}
-#tabs{gap:2px}#tabs button{padding:0 2px;font-size:11px}#tabs button:nth-child(6){order:-2}
-@media(max-width:365px){#tabs button{font-size:10px}#fxcards strong{padding-left:4px;font-size:11px}}
