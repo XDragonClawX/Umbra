@@ -379,7 +379,16 @@ vec3 haze(vec3 n,vec3 nextN,float u,float nextU,float twist,float drag,float ste
  return sum;
 }
 
+//CLOUDS
+// 1 while the Sea of Clouds covers the lower part of the picture. Nothing has to be worked out behind it,
+// a dim even tone stands in for the exposure.
+uniform float cloudCover;
 void main(){
+#ifdef FOG_ONLY
+ if(cloudCover>.5&&aboveEdge(cloudRay(cloudScreen(st,res)))<-.08){layer0=layer1=layer2=layer3=vec4(0.);return;}
+#else
+ if(cloudCover>.5&&aboveEdge(cloudRay(cloudScreen(st,res)))<-.05){gl_FragColor=vec4(.16,.09,.05,1.);return;}
+#endif
  vec2 screen=rot((st-.5)*res/min(res.y,res.x*1.12)-vec2(pan,lift),-bank);
  vec2 v=screen/max(length(screen),.000001);
  float flatB=max(.001,length(screen)*12.8/zoom);
