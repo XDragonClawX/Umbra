@@ -6,6 +6,8 @@ Interaktive WebGL-2-Reise mit 15 Schauplätzen, 18 sichtbaren Himmelsmotiven (in
 
 ## Starten
 
+[Silver Horizon](https://xdragonclawx.github.io/Umbra-Demo/#silver) ist ein achtsekündiger Kameraflug um das Schwarze Loch. Die Kamera rollt beim Anflug über die leuchtende Scheibe und kehrt nahtlos zum Ausgangspunkt zurück. Im [durchgehenden Rundflug](https://xdragonclawx.github.io/Umbra-Demo/#flight) erreichst du das gleiche Motiv ab 13:00. Beide Ansichten lassen sich im Programmmenü auswählen.
+
 Die fertige HTML-Datei in Edge, Chrome oder einem anderen Browser mit WebGL 2 öffnen. Alle Medien sind darin enthalten. Für die Entwicklung mit Node.js 22 im Projektverzeichnis ausführen:
 
 ```sh

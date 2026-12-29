@@ -61,6 +61,10 @@ export function cameraAt(t,aspect=16/9,look=[0,0,1],cam=new PerspectiveCamera())
    pitch+=near*(horizon+.035)*.72
    pitch+=approach*(Math.max(-.55,horizon)+.04)*.55
   }
+  if(w.id===0){
+   bank+=near*(-.46-.9*(.5+.5*Math.sin(d*8.)));
+   yaw+=near*(Math.atan2(Math.abs(v.dot(right)),v.dot(fwd))+.13)*.11
+  }
   if(w.id===11)pitch-=1.05*near
   if(w.id===14)pitch+=.17*near
  }

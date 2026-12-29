@@ -1,3 +1,4 @@
+import {silver} from '../flight/silver.js';
 import {createFlight} from '../flight/Flight.js';
 import {voyage} from '../flight/track.js';
 import mirrorSkyShader from '../postprocessing/mirrorSky.glsl';
@@ -977,7 +978,7 @@ function render5(dt,beat){
  const originalZoom=U.zoom.value;U.zoom.value*=settings.mass;
  if(spatial()){
   spatialRenderer??=createFlight(gl,U,mat,draw)
-  spatialRenderer(clock,look,levels[0])
+  spatialRenderer(clock,look,levels[0],program===silver)
  }else{placeGiant();drawPhenomena()}
  for(let i=1;i<7;i++){U.src.value=levels[i-1].texture;draw(blur,levels[i])}
  draw(streakPass,glare);U.dt.value=resetExposure?10:dt;resetExposure=false;
@@ -1137,11 +1138,11 @@ function blending(i){
 }
 $('#blend').onchange=()=>{if(dream)dreamOff();blending(+$('#blend').value);choose(styleIndex)};
 let spatialRenderer=null
-const look=[0,0,1],spatial=()=>route===JOURNEY&&program===voyage
+const look=[0,0,1],spatial=()=>route===JOURNEY&&program.spatial
 let program=programs.beyond,itinerary=program.chapters,stops=itinerary.map(c=>c[0]),shuffle=false;
 function setProgram(id){
  shuffle=id==='infinity';
- program=id==='voyage'?voyage:shuffle?generate(Date.now()):programs[id]||programs.beyond;
+ program=id==='silver'?silver:id==='voyage'?voyage:shuffle?generate(Date.now()):programs[id]||programs.beyond;
  itinerary=program.chapters;stops=itinerary.map(row=>row[0]);times[JOURNEY]=program.duration;
  $('#journeyPart').replaceChildren(...itinerary.map(([start,,name],i)=>new Option(ts(start)+' · '+name,i)));
  $('#program').value=id;
@@ -1451,7 +1452,7 @@ function setupWorlds(){
   };
   $('#worldCards').append(card)
  });
- for(const [key,p] of Object.entries({voyage,...programs,infinity:{name:'Infinity',duration:0}}))$('#program').add(new Option(p.name+' · '+(p.duration?ts(p.duration):'∞'),key));
+ for(const [key,p] of Object.entries({voyage,silver,...programs,infinity:{name:'Infinity',duration:0}}))$('#program').add(new Option(p.name+' · '+(p.duration?ts(p.duration):'∞'),key));
  setProgram('voyage');$('#program').onchange=e=>{setProgram(e.target.value);startJourney()};
  $('#journeyPart').onchange=e=>{seek(stops[+e.target.value]);e.target.blur()};
  $('#worldButton').onclick=()=>panel(4);$('#startJourney').onclick=startJourney;
@@ -1773,7 +1774,7 @@ if(!location.hash&&route!==JOURNEY){setProgram('voyage');routeBadge()}
 if(location.hash==='#abyss'||(!location.hash&&!load('last',null))){
  startAbyss();worldWeights.fill(0);worldWeights[0]=1;fx.fill(0);fx[0]=1;sceneFade=fxFade=1;
  entry=null;phase=fadeColor=0;updateArt(3);
-}else if(location.hash==='#ascension')ascend();else if(location.hash==='#journey'){setProgram('beyond');startJourney()}else if(location.hash==='#flight'){setProgram('voyage');startJourney()}else if(location.hash==='#dream')toggleDream();
+}else if(location.hash==='#ascension')ascend();else if(location.hash==='#journey'){setProgram('beyond');startJourney()}else if(location.hash==='#silver'){setProgram('silver');startJourney()}else if(location.hash==='#flight'){setProgram('voyage');startJourney()}else if(location.hash==='#dream')toggleDream();
 
 let sleepId
 $('#sleep').onchange=e=>{

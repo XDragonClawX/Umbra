@@ -3,6 +3,24 @@ import assert from 'node:assert/strict'
 import {worlds,order,duration,cameraAt,position,radius,eccentricity} from '../src/flight/track.js'
 import {PerspectiveCamera,Quaternion,Vector3,Scene,Matrix4,Triangle} from 'three'
 import {populate,ringPlanes} from '../src/flight/geometry.js'
+import {silverCamera,silver} from '../src/flight/silver.js'
+test('Silver Horizon keeps the core centred and loops in both orientations',()=>{
+ for(const aspect of [9/16,16/9]){
+  const camera=new PerspectiveCamera()
+  silverCamera(0,aspect,[0,0,1],camera)
+  const start=camera.clone()
+  for(let i=1;i<=192;i++){
+   const previous=camera.quaternion.clone()
+   silverCamera(silver.duration*i/192,aspect,[0,0,1],camera)
+   assert.ok(previous.angleTo(camera.quaternion)<.04)
+   assert.ok(camera.position.distanceTo(worlds[0].center)>100)
+   const screen=worlds[0].center.clone().project(camera)
+   assert.ok(Math.hypot(screen.x,screen.y)<1e-8)
+  }
+  assert.ok(start.position.distanceTo(camera.position)<1e-8)
+  assert.ok(start.quaternion.angleTo(camera.quaternion)<1e-6)
+ }
+})
 test('The flight visits every body once and closes in both position and orientation',()=>{
  assert.deepEqual(order.slice().sort((a,b)=>a-b),worlds.map(w=>w.id))
  assert.ok(position(0).distanceTo(position(duration))<1e-8)
