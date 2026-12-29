@@ -63,13 +63,21 @@ In Dream wechseln Szenen und Phänomene alle 92 Sekunden. Nach dem letzten Kapit
 | src/journeys | Zeitachsen, Kapitel und Kamera-Interpolation |
 | src/worlds | Landschaften und Katalog |
 | src/phenomena | Himmelsereignisse, Zuordnung der Startwelten und Kometenbahn |
-| src/shaders | Linsenmodell und Orbitalfunktionen |
+| src/shaders | Linsenmodell, Orbitalfunktionen und Lichtmodell der Oberflächen |
 | src/postprocessing | Belichtung, Bloom, Glättung und Bildstile |
 | src/ui | HTML, Navigation und CSS |
 | assets | Medien und gerenderte Vorschauen |
 | tests | Automatische Prüfungen und Browseraufnahmen |
 
 Die numerischen Positionen der alten Katalogeinträge bleiben für Shader und Favoriten erhalten. Neue Kapitel in `src/journeys/programs.js` verwenden die Namen der Welten und Phänomene. Die ursprünglichen Shader erhalten Teilansichten der Gewichtungsarrays, die neuen Pässe die übrigen acht Einträge. `Renderer.js` koordiniert weiterhin den gemeinsam genutzten Zustand, die bestehenden Laborregler und den Export.
+
+### Oberflächen und Licht
+
+Acht Displacement Maps (`src/worlds/relief.glsl`) entstehen beim Laden auf der Grafikkarte: Gebirge, Dünen, Krater, verwitterte Hügel, gebrochener Fels, Sandrippel, Schnee und Lavakruste. Jede enthält Höhe, Gefälle und Offenheit zum Himmel. `src/core/Reliefs.js` legt sie in einer gemeinsamen Textur ab, in Performance mit 512, sonst mit 1024 Pixeln Kantenlänge.
+
+`src/worlds/ground.glsl` setzt daraus das Gelände der einzelnen Welten zusammen. `src/worlds/scape.glsl` sucht den Schnittpunkt des Blickstrahls mit dem Gelände und berechnet Material, weiche Schatten und Dunst. Für jede Bildspalte steht vorab fest, wie steil der Blick auf das Gelände bis zu jeder Entfernung höchstens ist. Jede dieser Welten hat ein eigenes Shaderprogramm (`#define SCAPE`). Im 3D-Rundflug verschiebt `src/flight/terrain.glsl` die Eckpunkte der Netze mit denselben Karten. Entlang der Flugbahn bleibt das Tal unverändert, das prüft `npm test`.
+
+`src/shaders/light.glsl` enthält das gemeinsame Lichtmodell: GGX für Glanz, Burley für matte Flächen und das Umgebungslicht des Himmels. Die stärkste Lichtquelle am Himmel beleuchtet auch den Boden.
 
 ## Prüfen
 
