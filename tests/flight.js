@@ -2,7 +2,7 @@ import {chromium} from 'playwright-core'
 import fs from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
-import {voyage} from '../src/flight/track.js'
+import {voyage,duration} from '../src/flight/track.js'
 const b=await chromium.launch({channel:process.env.BROWSER||'msedge',args:['--enable-unsafe-swiftshader']})
 try{
  const p=await b.newPage({viewport:{width:512,height:288}})
@@ -12,7 +12,7 @@ try{
  await p.addInitScript(()=>{window.requestAnimationFrame=f=>{if(!window.advance)window.advance=f;return 1}})
  await p.goto(pathToFileURL('dist/index.html').href+'#flight',{waitUntil:'domcontentloaded'})
  await p.evaluate(()=>{window.ms=100;document.querySelector('#optimize').checked=false;advance(ms)})
- for(const t of [...voyage.chapters.flatMap(([t])=>[t,t+11,t+34]),899.98,.01]){
+ for(const t of [...voyage.chapters.flatMap(([t])=>[t,t+11,t+34]),duration-.02,.01]){
   const [chapter,pic]=await p.evaluate(t=>{
    const seek=document.querySelector('#seek')
    seek.value=t;seek.dispatchEvent(new Event('input'));advance(ms+=16)

@@ -4,6 +4,7 @@ import {worlds,order,duration,cameraAt,position,radius,eccentricity} from '../sr
 import {PerspectiveCamera,Quaternion,Vector3,Scene,Matrix4,Triangle} from 'three'
 import {MathUtils} from 'three'
 import fs from 'node:fs'
+import {shownWorlds} from '../src/worlds/catalog.js'
 import {populate,ringPlanes} from '../src/flight/geometry.js'
 import {silverCamera,silver} from '../src/flight/silver.js'
 test('Silver Horizon keeps the core centred and loops in both orientations',()=>{
@@ -23,8 +24,9 @@ test('Silver Horizon keeps the core centred and loops in both orientations',()=>
   assert.ok(start.quaternion.angleTo(camera.quaternion)<1e-6)
  }
 })
-test('The flight visits every body once and closes in both position and orientation',()=>{
- assert.deepEqual(order.slice().sort((a,b)=>a-b),worlds.map(w=>w.id))
+test('The flight visits every shown world once and closes in both position and orientation',()=>{
+ assert.deepEqual(order.slice().sort((a,b)=>a-b),shownWorlds)
+ for(const w of worlds)if(!shownWorlds.includes(w.id))assert.equal(w.r,0)
  assert.ok(position(0).distanceTo(position(duration))<1e-8)
  assert.ok(cameraAt(0).quaternion.angleTo(cameraAt(duration).quaternion)<1e-6)
 })

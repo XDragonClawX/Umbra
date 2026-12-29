@@ -1,7 +1,7 @@
 import {debris,silverCamera} from './silver.js'
 import silverSource from './silver.glsl'
 import * as T from 'three'
-import {worlds,cameraAt} from './track.js'
+import {worlds,cameraAt,duration} from './track.js'
 import {populate,ringPlanes,sight} from './geometry.js'
 import fragment from './space.glsl'
 import light from '../shaders/light.glsl'
@@ -23,7 +23,7 @@ export function createFlight(gl,U,mat,draw){
  U.silverPhase={value:0}
  // Without float targets the maps are packed into eight bits.
  const packed=gl.extensions.has('EXT_color_buffer_float')?'':'#define COARSE\n'
- const space=mat(packed+fragment.replace('//SILVER',silverSource).replace('//LIGHT',light))
+ const space=mat(packed+'#define LAP '+duration+'.\n'+fragment.replace('//SILVER',silverSource).replace('//LIGHT',light))
  const ground=packed+terrain.replace('//LIGHT',light)
  populate(scene,(w,instanced)=>new T.ShaderMaterial({vertexShader:'#define VERTEX\n'+ground,fragmentShader:ground,
   defines:{KIND:w.id,BASE:w.r,FAR:sight+'.',...instanced&&{INSTANCED:1}},

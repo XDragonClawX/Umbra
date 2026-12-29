@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {worlds} from './track.js'
+import {worlds,duration} from './track.js'
 import {randomSource} from './geometry.js'
 
 export const silver={name:'Silver Horizon',duration:8,spatial:true,chapters:[[0,0,'Silver Horizon',0]]}
@@ -60,7 +60,7 @@ export function debris(scene){
  }
  return (t,short)=>bands.forEach((m,j)=>{
   // Slow libration on the short shot keeps the seam invisible.
-  const a=short?.16*Math.sin(t*Math.PI/4-j*.26):2*Math.PI*(13-j*3)*t/900
+  const a=short?.16*Math.sin(t*Math.PI/4-j*.26):2*Math.PI*(5-j)*t/duration
   m.quaternion.setFromAxisAngle(normal,a)
  })
 }

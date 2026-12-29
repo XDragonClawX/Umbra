@@ -23,7 +23,7 @@ try{
  },t)
  const jpeg=state.pop()
  console.log(t,...state)
- if(t===791)assert.equal(state[0],'Eislandschaft');assert.match(state[2],/20:00/);assert.ok(jpeg.length>1500);assert.deepEqual(errors,[])
+ if(t===791)assert.equal(state[0],'Planetenringe');assert.match(state[2],/20:00/);assert.ok(jpeg.length>1500);assert.deepEqual(errors,[])
  fs.writeFileSync('../frame'+t+'.jpg',Buffer.from(jpeg,'base64'))
  }
  for(const id of ['classic','calm','star','end','infinity']){

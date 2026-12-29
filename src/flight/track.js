@@ -1,15 +1,18 @@
 import {Vector3,PerspectiveCamera} from 'three'
-import {worldNames} from '../worlds/catalog.js'
+import {worldNames,hiddenWorlds} from '../worlds/catalog.js'
 
 // The track and all celestial positions use the same inertial reference frame.
-export const order=[3,6,1,5,7,9,10,4,8,2,11,14,13,0,12]
-export const period=60, duration=order.length*period, radius=2430
+export const order=[3,6,1,5,7,9,10,4,8,2,11,14,13,0,12].filter(id=>!hiddenWorlds.includes(id))
+export const period=60, duration=order.length*period
+// Fewer stations lie on a smaller orbit, so the way from one to the next stays the same.
+const scale=order.length/15
+export const radius=2430*scale
 const tau=2*Math.PI, step=tau/order.length
 export const voyage={name:'Alle Welten · 3D',duration,spatial:true,
  chapters:order.map((id,k)=>[k*period,id,worldNames[id],0,.25,1,0])}
 const radial=a=>new Vector3(Math.cos(a),0,Math.sin(a))
 const tangent=a=>new Vector3(-Math.sin(a),0,Math.cos(a))
-const elevation=a=>164*Math.sin(3*a)+81*Math.sin(5*a)
+const elevation=a=>scale*(164*Math.sin(3*a)+81*Math.sin(5*a))
 const origin=a=>radial(a).multiplyScalar(radius).setY(elevation(a))
 // Radius, horizontal offset, vertical offset below the orbital path.
 const layout=[
@@ -18,8 +21,9 @@ const layout=[
  [63,-85,41],[160,0,188],[141,0,144],[41,-127,42],[0,0,0]
 ]
 export const worlds=worldNames.map((name,id)=>{
- const k=order.indexOf(id),a=step*k,side=radial(a),forward=tangent(a),anchor=origin(a)
- const [r,x,y]=layout[id]
+ // A body without a station has no size and is skipped by the shader.
+ const k=order.indexOf(id),a=step*Math.max(0,k),side=radial(a),forward=tangent(a),anchor=origin(a)
+ const [size,x,y]=layout[id],r=k<0?0:size
  const center=anchor.clone().addScaledVector(side,x);center.y-=y
  const sun=anchor.clone().addScaledVector(forward,342).addScaledVector(side,id===9?-80:52)
  sun.y+=id===12?4:48
@@ -36,7 +40,7 @@ export function position(t){
  // Follow a level tangent over the landing corridor. The derivative vanishes
  // at both ends of each rise, even when crossing from the last world to the first.
  const k=Math.round(phase),delta=a-k*step
- const slope=492*Math.cos(3*k*step)+405*Math.cos(5*k*step)
+ const slope=scale*(492*Math.cos(3*k*step)+405*Math.cos(5*k*step))
  p.y+=33*h**4-delta*slope*(1-h*h)**3
  return p.addScaledVector(radial(a),3.7*Math.sin(2*tau*phase))
 }

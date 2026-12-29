@@ -25,7 +25,7 @@ import cosmosSource from '../phenomena/cosmos.glsl';
 import { journeyPose } from '../journeys/camera.js';
 import { follow, crossing, chase } from '../phenomena/cometPath.js';
 
-import { worldNames, worldLabels } from '../worlds/catalog.js';
+import { worldNames, worldLabels, hiddenWorlds, shownWorlds } from '../worlds/catalog.js';
 import * as T from "three";
 import lensSource from '../shaders/lens.glsl';
 const $=s=>document.querySelector(s), canvas=$('canvas'),gl=new T.WebGLRenderer({canvas,antialias:false});
@@ -162,7 +162,7 @@ function placeLamp(){
  dir.normalize()
 }
 const skyFrame=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
-const worldWeights=new Float32Array(worldNames.length);worldWeights[4]=1;
+const worldWeights=new Float32Array(worldNames.length);worldWeights[1]=1;
 U.universe={value:skyFrame.texture};
 const nearWorlds=worldWeights.subarray(0,7),nearFrontier=worldWeights.subarray(7);
 U.worlds={value:nearWorlds};U.frontier={value:nearFrontier};
@@ -1237,7 +1237,7 @@ function launch(i){
  if(i>=JOURNEY)cycle(false);
  if(i===ABYSS){pickWorld(0,false);pickFx(0);if(!dream){blending(-1);choose(0);palette(8)}}
  if(i===JOURNEY){look.splice(0,3,0,0,1);pickFx(0);syncJourneySound()}
- if(i===ASCENSION&&!selectedFx){pickFx(1);pickWorld(4,false)}
+ if(i===ASCENSION&&!selectedFx){pickFx(1);pickWorld(1,false)}
  if(route===ASCENSION&&i!==ASCENSION)canvas.style.opacity=1;
  if(route>=JOURNEY&&i!==route)pickWorld(selectedWorld,false);
  route=i;describe();entry=keys.map(k=>U[k].value);
@@ -1303,7 +1303,7 @@ $('#randomize').onclick=()=>{blending(-1);choose(Math.floor(Math.random()*9));pa
 const snapshot=()=>({program:$('#program').value,quiet:$('#quiet').checked,ambient:$('#ambient').checked,aspect:$("#aspect8").value,phenomenon:selectedFx,pair:$("#pairWorld").checked,world:selectedWorld,styleIndex,paletteIndex,blend:+$('#blend').value,whole:$('#whole').checked,strength:U.amount.value,settings:{...settings},route,tier,jets:U.jets.value,idle:$('#idle').checked,opt:$('#optimize').checked});
 function restore(v,full=false){
  if(!v)return;
- pickFx(hiddenFx.includes(v.phenomenon)?1:v.phenomenon??1);$("#pairWorld").checked=v.pair??true;pickWorld(v.world||0,false);
+ pickFx(hiddenFx.includes(v.phenomenon)?1:v.phenomenon??1);$("#pairWorld").checked=v.pair??true;pickWorld(hiddenWorlds.includes(v.world)?1:v.world||0,false);
  if(full){
  $("#aspect8").value=v.aspect||0;configure(v.settings);$('#idle').checked=v.idle;$('#optimize').checked=v.opt;
  $('#quality').value=tier=U.tier.value=v.tier;size();
@@ -1420,10 +1420,10 @@ $('#movie').onclick=async()=>{
  recorder.start(1000);$('#recording').hidden=false;$('#quality').disabled=true;$('#movie').textContent='Stoppen und speichern';menuState(false)
  }catch(err){recordingLock=false;$('#aspect8').disabled=false;size();stream?.getTracks().forEach(t=>t.stop());recorder=null;notify('Aufnahme fehlgeschlagen · '+err.message)}
 };
-let selectedWorld=4,sceneFade=1,sceneFrom=worldWeights.slice(),activeWorld=-1;
+let selectedWorld=1,sceneFade=1,sceneFrom=worldWeights.slice(),activeWorld=-1;
 function worldMenu(i){
  if(activeWorld===i)return;
- document.documentElement.style.setProperty("--accent",[4,5,8,11,12,14].includes(i)?"#95dfed":"#ffce94");activeWorld=i;mark('#worldCards',i);
+ document.documentElement.style.setProperty("--accent",[4,5,8,11,12,14].includes(i)?"#95dfed":"#ffce94");activeWorld=i;mark('#worldCards',shownWorlds.indexOf(i));
  $('#worldNow').textContent=worldLabels[i];
  $('#worldButton').title=worldNames[i]+' · Szenen (W)';
 }
@@ -1443,7 +1443,7 @@ function timedWorld(prev,next,mix){
 // 3 Starfall Ocean, 5 Tree of Creation
 
 // Each Dream chapter pairs a landscape and a phenomenon, with a shared dissolve.
-const dreamChapters=[[4,1],[1,2],[3,3],[3,6],[0,10],[4,4],[0,7],[4,5],[4,8],[3,11],[2,0],[3,9],[5,0],[6,0],[7,19],[8,13],[9,15],[10,14],[11,16],[12,18],[14,17],[0,12],[13,19],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
+const dreamChapters=[[1,1],[0,13],[1,2],[1,6],[0,10],[1,4],[0,7],[14,8],[0,11],[2,0],[1,9],[5,0],[0,19],[13,0],[1,15],[0,14],[1,16],[14,17],[1,18],[0,12],[0,0]].filter(([,i])=>!hiddenFx.includes(i));
 const dreamCalm=92*dreamChapters.length,dreamLoop=dreamCalm+300;
 function dreamPair(channel,initial){
  const age=freeTime%dreamLoop;
@@ -1457,13 +1457,14 @@ function updateWorld(dt){
  if(route===JOURNEY){
   const k=journeyIndex(clock),start=stops[k];
   let next=itinerary[k][1],prev=k?itinerary[k-1][1]:next;
-  if(program===programs.beyond&&clock>=766&&clock<840)next=4;
-  if(program===programs.beyond&&clock>=840&&clock<860)prev=4;
+  if(program===programs.beyond&&clock>=766&&clock<840)next=nextWorld[0];
+  if(program===programs.beyond&&clock>=840&&clock<860)prev=nextWorld[0];
   timedWorld(prev,next,transition(clock-start,20));
   U.journeyLift.value=program===programs.classic?smooth(clock,325,470):program===programs.beyond?smooth(clock,170,345):0;
   if(program===programs.beyond){
    U.voyageHeight.value=.145*windowed(clock,57,137,175,229);
-   U.journeyLift.value+=1.84*transition(clock-333,42);
+   // The planet falls away below and waits for the return.
+   U.journeyLift.value=(U.journeyLift.value+1.84*transition(clock-333,42))*(1-smooth(clock,1090,1160));
   }
   selectedWorld=next;sceneFade=1;
   $('#journeyPart').value=k;
@@ -1510,15 +1511,15 @@ function routeBadge(){
  $('#startJourney').textContent=touring?'Journey neu starten':'Journey starten · '+ts(program.duration);
 }
 function setupWorlds(){
- worldNames.forEach((name,i)=>{
-  const card=document.createElement('button');card.dataset.index=i;
+ shownWorlds.forEach(i=>{
+  const name=worldNames[i],card=document.createElement('button');card.dataset.index=i;
   const pic=document.createElement('img');pic.alt='';pic.src=worldImages[i];
   const label=document.createElement('strong');label.textContent=name;
   const note=document.createElement('small');note.textContent=worldLabels[i];
   card.append(pic,label,note);card.onclick=()=>{
    pickWorld(i);
    // The ice giant and the clouds come with their own light and colours, not in the gold of the opening flight.
-   if(i>=5&&$('#pairWorld').checked){pickFx(i===13?19:0);if(paletteIndex===8)palette(0)}
+   if(i>=5&&$('#pairWorld').checked){pickFx(0);if(paletteIndex===8)palette(0)}
    menuState(false)
   };
   $('#worldCards').append(card)
@@ -1635,13 +1636,14 @@ function within(x,limit){const k=.7*limit,over=Math.abs(x)-k;return over<=0?x:Ma
 // in from afar, the view keeps up with it for a while, then it overtakes. Over land it crosses the sky.
 // Events run on their own clocks. Each repeats after a quiet end.
 const eventAge=new Float32Array(phenomenonNames.length),cycles={nova:70,eater:80,pulsar:9,portal:64,quasar:46,comet:44},crossingAt=46;
-const nextWorld=[4,2,0,5,3,6,1,6,4,3,2,5,3,0,1];
+// Where the Wormhole leads. The five worlds from Deep Space on form a closed round.
+const nextWorld=[2,0,5,0,0,14,0,0,0,0,0,0,0,0,1];
 U.eclipseTrack={value:-1};U.cosmos={value:fx.subarray(12)};U.ages={value:eventAge.subarray(12)};
 const cosmos=mat(cosmosSource);
 cosmos.transparent=true;cosmos.blending=T.NormalBlending;cosmos.depthTest=cosmos.depthWrite=false;
 let starView=0,quasarTurn=0,quasarLift=0,lastYaw=0,lastTilt=.2,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
-function beyond(world,times){for(let i=0;i<times%7;i++)world=nextWorld[world];return world}
+function beyond(world,times){for(let i=0;i<times%5;i++)world=nextWorld[world];return world}
 const warm9=new T.Vector3(.65,.27,.09),cold9=new T.Vector3(.09,.34,.68);
 function updateEvents(dt){
  U.eclipseTrack.value=route===JOURNEY&&program===programs.beyond&&clock>=240&&clock<=380?clock-240:-1;
@@ -1866,7 +1868,7 @@ navigation({setProgram,startJourney,explore(){
 
 // Compile the next full-screen passes during idle time without changing the displayed frame.
 if('requestIdleCallback' in window){
- const queue=[...reliefs.materials,landscape,...Object.values(scapes),...Object.values(sightLines),cosmos,cloudPass,cloudJoin,events,wormhole]
+ const queue=[...reliefs.materials,landscape,...shownWorlds.flatMap(id=>[scapes[id],sightLines[id]]).filter(Boolean),cosmos,...hiddenWorlds.includes(6)?[]:[cloudPass,cloudJoin],events,wormhole]
  const queued=queue.length
  const warm=async()=>{
   if(document.hidden||gl.getContext().isContextLost())return
