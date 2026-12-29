@@ -24,7 +24,24 @@ Danach liegt die Offline-Version in `dist/index.html`. Mit `npm run dev` entsteh
 
 Die 3D-Route führt von Last Horizon über Rings of Uranus, Rings of Eternity, Stellar Nursery und The Void zum Schwarzen Loch in Deep Space und zurück.
 
-Über die Wortmarke oben links geht es zurück ins Hauptmenü. Die Startseite bietet eine Reiseauswahl, Erkunden, Dream und Studio. In Erkunden lassen sich Szenen und Phänomene kombinieren. Die Option „Passenden Schauplatz wählen“ abschalten, um die Szene beizubehalten. Mit der Maus ziehen, um die Kamera selbst zu führen. Das Scrollrad verändert den Zoom.
+### Das Sonnensystem als Hauptmenü
+
+Die Startseite zeigt ein Sonnensystem. Ein Klick auf einen Himmelskörper fliegt dorthin und blendet in dessen Szene über. Dasselbe geschieht beim Heranzoomen mit dem Mausrad oder mit zwei Fingern. Am Anfang des Zooms lässt sich noch umkehren.
+
+| Himmelskörper | Szene |
+| --- | --- |
+| Sonne | Schwarzes Loch |
+| Merkur | Solar Prominence |
+| Venus | Total Eclipse |
+| Erde | Last Horizon mit Polarlicht |
+| Mars | Comet |
+| Jupiter | Planetary Collision |
+| Saturn | Rings of Eternity |
+| Uranus | Rings of Uranus |
+| Neptun | The Void |
+| Milchstraße | Stellar Nursery mit Cosmic Web |
+
+Die Schaltfläche „Sonnensystem“, die Wortmarke oben links und Esc führen aus jeder Szene zurück. Mit den Pfeiltasten und der Eingabetaste lassen sich die Körper auch ohne Maus ansteuern. Ist im System weniger Bewegung eingestellt, entfällt der Anflug. Reiseauswahl, Erkunden, Dream und Studio liegen am Rand der Startseite. In Erkunden lassen sich Szenen und Phänomene kombinieren. Die Option „Passenden Schauplatz wählen“ abschalten, um die Szene beizubehalten. Mit der Maus ziehen, um die Kamera selbst zu führen. Das Scrollrad verändert den Zoom.
 
 | Taste | Funktion |
 | --- | --- |
@@ -59,6 +76,7 @@ In Dream wechseln Szenen und Phänomene alle 92 Sekunden. Nach dem letzten Kapit
 | Pfad | Inhalt |
 | --- | --- |
 | src/core | Three.js-Renderer, Kamerapfade, Texturen, Umgebungsgeräusche und Auflösungsbudget |
+| src/system | Sonnensystem des Hauptmenüs: Himmelskörper und ihre Ziele, Kamera, Zoom, Gestein und Shader |
 | src/flight | Gemeinsames Koordinatensystem, Flugbahn, Perspektivkamera, Tiefenpuffer, Planeten, Ringe und Gelände |
 | src/journeys | Zeitachsen, Kapitel und Kamera-Interpolation |
 | src/worlds | Landschaften und Katalog |
@@ -83,7 +101,7 @@ Acht Displacement Maps (`src/worlds/relief.glsl`) entstehen beim Laden auf der G
 
 ## Prüfen
 
-`npm test` prüft Zeitachsen, Kamerawerte, Kataloge, Vorschaubilder und Auflösung. Nach dem Build laufen mit installiertem Edge zusätzlich `node tests/browser.js`, `node tests/trips.js` und `node tests/gallery.js`. Die Browserprüfungen schreiben Aufnahmen in das übergeordnete Verzeichnis. Mit der Umgebungsvariable `CARDS=1` ersetzt der Galerie-Test die neuen Vorschaubilder in assets. Danach erneut bauen.
+`npm test` prüft Zeitachsen, Kamerawerte, Kataloge, Vorschaubilder und Auflösung. Nach dem Build laufen mit installiertem Edge zusätzlich `node tests/browser.js`, `node tests/trips.js`, `node tests/system.js` und `node tests/gallery.js`. Die Browserprüfungen schreiben Aufnahmen in das übergeordnete Verzeichnis. Mit der Umgebungsvariable `CARDS=1` ersetzt der Galerie-Test die neuen Vorschaubilder in assets. Danach erneut bauen.
 
 Mit `node tests/flight.js` lassen sich 20 feste Blickpunkte überprüfen. `node tests/flythrough.js` rendert die gesamte Bahn in 288 Zeitschritten in das Verzeichnis `../flythrough` und prüft die Kapitel sowie den Schleifenschluss.
 

@@ -1,3 +1,7 @@
+import {createSystem} from '../system/System.js';
+import {createMenu} from '../system/menu.js';
+import {bodies} from '../system/bodies.js';
+import dissolveShader from '../system/dissolve.glsl';
 import {silver} from '../flight/silver.js';
 import {createFlight} from '../flight/Flight.js';
 import {voyage} from '../flight/track.js';
@@ -323,7 +327,7 @@ function drawClouds(){
 function finish(){
  finished++;
  const plain=U.contrast5.value===1&&U.sat5.value===1&&!U.colorMix.value&&(weights[0]===1||!U.amount.value);
- const open=U.portal.value.x>.0004||U.portal.value.y>.0005,scene=!spatial()&&(open||worldWeights[0]<.99999),whole=scene&&!plain&&$('#whole').checked;
+ const open=U.portal.value.x>.0004||U.portal.value.y>.0005,scene=!solarOpen&&!spatial()&&(open||worldWeights[0]<.99999),whole=scene&&!plain&&$('#whole').checked;
  U.whole.value=whole?1:0;
  if(scene){const {x,y}=U.res.value;skyFrame.setSize(x,y);post.setSize(x,y);
   for(const [chain,shift] of [[gleam,2],[spill,3]])chain.forEach((t,i)=>t.setSize(Math.max(1,x>>i+shift),Math.max(1,y>>i+shift)))}
@@ -983,8 +987,74 @@ $('#quality').onchange=o=>{pixelScale=1;tier=+o.target.value;U.tier.value=tier;s
 $('#jets').onclick=()=>{U.jets.value=1-U.jets.value;$('#jets').classList.toggle('active',!!U.jets.value);$('#jets').setAttribute('aria-pressed',String(!!U.jets.value));dirty=true};
 size();onresize=size;
 document.addEventListener('visibilitychange',()=>last=0);
+// The solar system is the main menu. While it is open, the scene behind it rests.
+const solarSystem=createSystem(gl,U,mat,draw),solarMenu=createMenu({spots:solarSystem.spots,visit});
+let solarOpen=false,solarTime=40,shown=false;
+// The last picture stays on top and dissolves into the next one.
+U.left={value:null};U.leaving={value:new T.Vector3(0,1,0)};
+const dissolve=mat(dissolveShader);dissolve.transparent=true;
+function keepPicture(growing=false){
+ if(!shown||document.hidden)return;
+ if(solarOpen)renderSystem(0);else if(spatial())render5(0,0);else renderWorld(0,flight&&route===0?clock:0);
+ const copy=new T.FramebufferTexture(canvas.width,canvas.height);
+ copy.minFilter=copy.magFilter=T.LinearFilter;
+ gl.setRenderTarget(null);gl.copyFramebufferToTexture(copy);
+ U.left.value?.dispose();U.left.value=copy;U.leaving.value.set(1,1,growing?1:0);dirty=true
+}
+function fadePicture(dt){
+ const v=U.leaving.value;
+ if(!U.left.value)return;
+ v.x-=dt/1.3;v.y*=Math.exp(.55*v.z*dt);
+ if(v.x<=0){U.left.value.dispose();U.left.value=null;v.x=0;return}
+ gl.autoClear=false;draw(dissolve,null);gl.autoClear=true;dirty=true
+}
+const still=Array.from({length:worldNames.length},(_,i)=>i?0:1),silent=Array.from({length:20},(_,i)=>i?0:1),plain=new Float32Array([1,0,0,0,0,0,0,0,0]);
+function renderSystem(dt){
+ // From afar the planets do without displacement maps. They are usually ready long before a visit.
+ if(solarMenu.zoom.focus?.distance||!('requestIdleCallback' in window))reliefs.shape(tier);
+ solarTime+=Math.min(dt,.1);
+ const {zoom,sway}=solarMenu;
+ solarMenu.update(Math.min(dt,.1),canvas.clientWidth,canvas.clientHeight);
+ if(!solarOpen)return;
+ solarSystem.render(levels[0],{time:solarTime,focus:zoom.focus,amount:zoom.amount,sway,tier});
+ // The menu keeps its own neutral look, whatever style the scene behind it wears.
+ const borrowed=['focus','shutter','pan','lift','colorMix','styles'].map(k=>[U[k],U[k].value]),sun=solarSystem.spots[0];
+ U.focus.value=U.shutter.value=U.colorMix.value=0;U.styles.value=plain;
+ U.pan.value=Math.max(-1,Math.min(1,sun.x-.5));U.lift.value=Math.max(-1,Math.min(1,.5-sun.y));
+ develop5(dt);
+ for(const [slot,value] of borrowed)slot.value=value;
+ shown=true
+}
+function openSystem(){
+ if(solarOpen)return;
+ keepPicture();
+ const from=bodies.find(b=>b.world===selectedWorld&&b.sky===selectedFx);
+ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ if(shown)solarMenu.zoom.leave(route===JOURNEY||dream?null:from,1,calm);
+ else solarMenu.zoom.leave(bodies[0],.22,calm);
+ solarOpen=resetExposure=true;canvas.style.opacity='1'
+}
+function closeSystem(growing=false){
+ if(!solarOpen)return;
+ keepPicture(growing);solarOpen=false;resetExposure=dirty=true
+}
+// Arrive at a body: its scene takes over from the start, seen by a free camera.
+function visit(body){
+ menuClose(true);
+ if(dream)dreamOff();cycle(false);
+ launch(FREE);entry=null;
+ pickWorld(body.world,false);pickFx(body.sky);
+ worldWeights.fill(0);worldWeights[body.world]=1;fx.fill(0);fx[body.sky]=1;sceneFade=fxFade=1;
+ eventAge[body.sky]=body.age;
+ if(paletteIndex===8){palette(0);fadeColor=0;updateArt(3)}
+}
 function frame(now){
  requestAnimationFrame(frame);let dt=last?(now-last)/1000:0;last=now;
+ if(solarOpen&&!document.hidden){
+  tick5(dt);
+  ambience.update(audible&&$('#ambient').checked,level,still,silent,solarTime,.4,0);
+  renderSystem(dt);return
+ }
  if(!document.hidden){if(sceneFade<1&&!dream&&route!==JOURNEY)dirty=true;tick5(dt);updateArt(dt);}if(document.hidden||(!playing&&!dirty))return;
  if(playing)U.time.value+=dt*speed*settings.dilation;
  if(flight){
@@ -1037,10 +1107,14 @@ function render5(dt,beat){
   spatialRenderer??=createFlight(gl,U,mat,draw)
   spatialRenderer(clock,look,levels[0],program===silver,holeLook==='silver')
  }else{placeGiant();drawPhenomena()}
+ develop5(dt);U.zoom.value=originalZoom;shown=true
+}
+// From the light in the first buffer to the finished picture.
+function develop5(dt){
  for(let i=1;i<7;i++){U.src.value=levels[i-1].texture;draw(blur,levels[i])}
  draw(streakPass,glare);U.dt.value=resetExposure?10:dt;resetExposure=false;
  U.previous.value=meters[meterIndex].texture;meterIndex=1-meterIndex;draw(meter,meters[meterIndex]);
- U.exposure.value=meters[meterIndex].texture;finish();U.zoom.value=originalZoom;
+ U.exposure.value=meters[meterIndex].texture;finish();fadePicture(dt);
 }
 
 canvas.onpointerdown=o=>{drag=o;canvas.setPointerCapture(o.pointerId)};
@@ -1860,7 +1934,7 @@ $('#sleep').onchange=e=>{
 }
 $('#quiet').onchange=e=>{U.quietMode.value=Number(e.target.checked);dirty=true}
 $('#ambient').onchange=()=>{if(!$('#ambient').checked)ambience.mute()}
-navigation({setProgram,startJourney,explore(){
+const {close:menuClose}=navigation({setProgram,startJourney,openSystem,closeSystem,menu:solarMenu,explore(){
  if(dream)dreamOff()
  if(route>=JOURNEY)launch(FREE)
  panel(4,true)
@@ -1868,19 +1942,25 @@ navigation({setProgram,startJourney,explore(){
 
 // Compile the next full-screen passes during idle time without changing the displayed frame.
 if('requestIdleCallback' in window){
- const queue=[...reliefs.materials,landscape,...shownWorlds.flatMap(id=>[scapes[id],sightLines[id]]).filter(Boolean),cosmos,...hiddenWorlds.includes(6)?[]:[cloudPass,cloudJoin],events,wormhole]
+ const queue=[...layered?[fogPass]:[],lens,...reliefs.materials,landscape,...shownWorlds.flatMap(id=>[scapes[id],sightLines[id]]).filter(Boolean),cosmos,...hiddenWorlds.includes(6)?[]:[cloudPass,cloudJoin],events,wormhole,comet,solarSystem.material]
  const queued=queue.length
  const warm=async()=>{
   if(document.hidden||gl.getContext().isContextLost())return
-  const scene=new T.Scene()
-  scene.add(new T.Mesh(quad.geometry,queue.shift()))
+  const scene=new T.Scene(),next=queue.shift()
+  scene.add(new T.Mesh(quad.geometry,next))
   // A program belongs to the colours of its target, and all of these draw into a texture.
   gl.setRenderTarget(post);
   const ready=gl.compileAsync(scene,cam);
   gl.setRenderTarget(null);
   try{await ready}catch(error){console.warn('Shader-Vorladen',error)}
+  // Direct3D builds a program with several outputs again when it is first drawn, which holds up the
+  // picture for a while. A quiet moment in the menu is better for that than the arrival at the hole.
+  if(next===fogPass){
+   while(solarOpen&&(solarMenu.zoom.mode!=='rest'||performance.now()-lastInput<700))await new Promise(done=>setTimeout(done,150))
+   if(solarOpen)draw(fogPass,fogLayers)
+  }
   // With their programs ready, the maps take a moment and no journey has to wait for them.
-  if(queue.length===queued-reliefs.materials.length)reliefs.shape(tier)
+  if(queue.length===queued-reliefs.materials.length-(layered?2:1))reliefs.shape(tier)
   if(queue.length)requestIdleCallback(warm)
  }
  requestIdleCallback(warm)

@@ -1,0 +1,41 @@
+// The solar system as main menu: click, wheel, touch, keyboard and the way back.
+import {chromium} from 'playwright-core'
+import {pathToFileURL} from 'node:url'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:['--enable-unsafe-swiftshader']})
+try{
+ const page=await browser.newPage({viewport:{width:640,height:360}})
+ const errors=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,1200))})
+ await page.addInitScript(()=>{delete window.requestIdleCallback;window.requestAnimationFrame=f=>{window.advance=f;return 1}})
+ await page.goto(pathToFileURL('dist/index.html').href,{waitUntil:'domcontentloaded'})
+ await page.evaluate(()=>{window.ms=100;document.querySelector('#optimize').checked=false;const q=document.querySelector('#quality');q.value=0;q.dispatchEvent(new Event('change'))
+  window.run=n=>{for(let i=0;i<n;i++)advance(ms+=100)};run(32)})
+ const run=n=>page.evaluate(n=>run(n),n),menu=()=>page.evaluate(()=>document.body.classList.contains('landing'))
+ const now=()=>page.evaluate(()=>[document.querySelector('#worldNow').textContent,document.querySelector('#fxNow').textContent])
+ const spot=key=>page.evaluate(k=>{const m=new DOMMatrix(document.querySelector(`[data-body=${k}]`).style.transform);return [m.e,m.f]},key)
+ assert.equal(await menu(),true)
+ assert.equal(await page.locator('#bodies button').count(),10)
+ await page.screenshot({path:'../system.png'})
+ // A click on the sun leads to the black hole, the button leads back.
+ await page.mouse.move(...await spot('sun'));await run(1)
+ assert.match(await page.locator('#bodies .hot').textContent(),/Schwarzes Loch/)
+ await page.mouse.click(...await spot('sun'));await run(40)
+ assert.equal(await menu(),false);assert.deepEqual(await now(),['Freier Weltraum','Original'])
+ await page.mouse.move(5,150);await page.click('#toSystem');await run(32);assert.equal(await menu(),true)
+ // Zooming with the wheel does the same for a planet, a short turn does not.
+ await page.mouse.move(...await spot('saturn'));await page.mouse.wheel(0,-120);await run(8);assert.equal(await menu(),true)
+ await page.mouse.wheel(0,120);await page.mouse.wheel(0,120);await run(20)
+ for(let i=0;i<6;i++)await page.mouse.wheel(0,-120)
+ await run(50);assert.equal(await menu(),false);assert.deepEqual(await now(),['Planetenringe','Original'])
+ await page.keyboard.press('Escape');await run(32);assert.equal(await menu(),true)
+ // Keyboard: the arrows walk along the row.
+ for(let i=0;i<4;i++)await page.keyboard.press('ArrowRight')
+ await page.keyboard.press('Enter');await run(40);assert.deepEqual(await now(),['Planetenrand','Aurora Veil'])
+ await page.click('header section');await run(32);assert.equal(await menu(),true)
+ // The journey still starts from here.
+ await page.selectOption('#selectTrip','voyage');await page.click('#begin');await run(3)
+ assert.equal(await menu(),false);assert.match(await page.textContent('#stamp'),/06:00/)
+ assert.deepEqual(errors,[]);console.log('ok')
+}finally{await browser.close()}
