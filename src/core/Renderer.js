@@ -12,6 +12,7 @@ import skylineGlowShader from '../postprocessing/skylineGlow.glsl';
 import highlightsShader from '../postprocessing/highlights.glsl';
 import {keys,tourAt,abyssPose} from './Camera.js';
 import {tex} from './Textures.js';
+import {createReliefs} from './Reliefs.js';
 import {transition,eventTime} from '../journeys/transition.js';
 import {adapt,resolution} from './Quality.js';
 import {navigation} from '../ui/navigation.js';
@@ -91,31 +92,74 @@ import iceSource from '../worlds/ice.glsl';
 import cloudSource from '../worlds/clouds.glsl';
 const [,cloudBake,cloudShared,cloudMarch,cloudGather,cloudScene]=cloudSource.split(/\/\/(?:BAKE|SHARED|PASS|GATHER|SCENE)\r?\n/);
 const frag=lensSource.replace('//CLOUDS',cloudShared);
-import ridgeSource from '../worlds/ridge.glsl';
+import groundSource from '../worlds/ground.glsl';
+import scapeSource from '../worlds/scape.glsl';
+import lightSource from '../shaders/light.glsl';
 // All pixels of a column look over the same stretch of ground. Its profile is worked out once per
 // column, as the steepest line of sight up to each depth, instead of marching every pixel.
 const profiled=levels[0].texture.type===T.HalfFloatType;
-const landscape=mat((profiled?'#define SKYLINE\n':'')+worldSource.replace("//FRONTIERS",frontiers).replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//RIDGE',ridgeSource).replace('//CLOUDS',cloudShared+cloudScene));
-const profile=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,format:T.RedFormat,type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter}));
-Object.assign(U,{skyline:{value:profile[0].texture},ground:{value:profile[0].texture},reach:{value:1}});
-const sightLines=mat(`uniform sampler2D noise;uniform vec2 res;uniform float time,yaw,fx[12];uniform vec4 ascent;uniform int reach;varying vec2 st;
-`+ridgeSource+`void main(){
- float t=iceDepth(floor(gl_FragCoord.y),float(reach));
- vec3 ro=iceCamera(),v=ro+t*iceRay(vec2((st.x-.5)*res.x/res.y,0.));
- gl_FragColor=vec4((terrain(v.xz,false)+.003-ro.y)/t);
-}`),steepest=mat(`uniform highp sampler2D ground;uniform int reach;
+const scene9=worldSource.replace("//FRONTIERS",frontiers).replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//LIGHT',lightSource).replace('//GROUND',groundSource).replace('//SCAPE',scapeSource).replace('//CLOUDS',cloudShared+cloudScene);
+const landscape=mat((profiled?'':'#define COARSE\n')+'#define SCAPE 0\n'+scene9),coarse=profiled?'#define SKYLINE\n':'#define COARSE\n';
+// Worlds built from the displacement maps: those on a height field, and the storm on Neptune.
+const grounds=[3,4,7,8,9,10,12],scapes={};
+for(const id of [...grounds,11]){
+ scapes[id]=mat('#define SCAPE '+id+'\n'+coarse+scene9);
+ Object.assign(scapes[id],{transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.ZeroFactor,depthTest:false,depthWrite:false})
+}
+function drawWorlds(target,weight){
+ const list=Object.keys(scapes).filter(id=>weight[id]>.0001);
+ let first=true;
+ if(!list.length||weight.some((w,id)=>w>.0001&&!scapes[id])){draw(landscape,target);first=false}
+ gl.autoClear=false;
+ for(const id of list){scapes[id].blendDst=first?T.ZeroFactor:T.OneFactor;draw(scapes[id],target);first=false}
+ gl.autoClear=true
+}
+const profile=Array.from({length:4},()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,format:T.RedFormat,type:T.FloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter}));
+Object.assign(U,{skyline:{value:null},skyline2:{value:null},traced:{value:new Int32Array([-1,-1])},ground:{value:null},reach:{value:1},
+ lampDir:{value:new T.Vector3(.6,.45,.7).normalize()},lampColor:{value:new T.Vector3(1,1,1)}});
+const sightLines=Object.fromEntries(grounds.map(id=>[id,mat(`#define SCAPE ${id}
+#define soil SCAPE
+uniform sampler2D noise;uniform vec2 res;uniform float time,tilt,yaw,pan,fx[12];uniform vec4 ascent;uniform int reach;varying vec2 st;
+`+lightSource+groundSource+`void main(){
+ float t=groundDepth(floor(gl_FragCoord.y),float(reach));
+ vec3 ro=groundEye(soil),v=ro+t*groundRay(soil,groundView(soil,vec2((st.x-.5)*res.x/res.y,0.)));
+ gl_FragColor=vec4((land(soil,v.xz,t*.0015).x+.003-ro.y)/t);
+}`)])),steepest=mat(`uniform highp sampler2D ground;uniform int reach;
 void main(){
  ivec2 at=ivec2(gl_FragCoord.xy);float v=texelFetch(ground,at,0).r;
  for(int i=1;i<4;i++)if(at.y>=i*reach)v=max(v,texelFetch(ground,at-ivec2(0,i*reach),0).r);
  gl_FragColor=vec4(v);
 }`);
-function traceSkyline(){
- const steps=[160,256,384][tier];let k=0;
- for(const t of profile)t.setSize(U.res.value.x,steps);
- // The first pass gets the number of rows. Neither texture exists yet after a change of size.
- U.reach.value=steps;draw(sightLines,profile[0]);
- for(let reach=1;reach<steps;reach*=4){U.reach.value=reach;U.ground.value=profile[k].texture;k=1-k;steepest.uniformsNeedUpdate=true;draw(steepest,profile[k])}
- U.skyline.value=profile[k].texture
+// During a transition two height fields can be in view.
+function traceSkylines(ids){
+ const steps=[200,320,448][tier];
+ U.traced.value.fill(-1);
+ ids.slice(0,2).forEach((id,slot)=>{
+  const pair=profile.slice(slot*2,slot*2+2);let k=0;
+  for(const t of pair)t.setSize(U.res.value.x,steps);
+  // The first pass gets the number of rows. Neither texture exists yet after a change of size.
+  U.reach.value=steps;draw(sightLines[id],pair[0]);
+  for(let reach=1;reach<steps;reach*=4){U.reach.value=reach;U.ground.value=pair[k].texture;k=1-k;steepest.uniformsNeedUpdate=true;draw(steepest,pair[k])}
+  U[slot?'skyline2':'skyline'].value=pair[k].texture;U.traced.value[slot]=id
+ })
+}
+// The strongest light in the sky also lights the ground. It is placed higher than it appears,
+// or every slope facing the camera would lie in shadow.
+function placeLamp(){
+ const glow=settings.glowPower*settings.groundLight,color=U.lampColor.value.set(.10,.12,.16);
+ const dir=U.lampDir.value.set(0,0,0),add=(w,x,y,r,g,b)=>{
+  if(w<.0001)return
+  color.x+=w*r;color.y+=w*g;color.z+=w*b;dir.x+=w*(x*1.2+.62);dir.y+=w*(.52+.35*y);dir.z+=w*.80
+ };
+ const b=U.beacon.value,e=U.eventPos.value,external=U.cosmos.value.reduce((a,v)=>a+v,0);
+ add((fx[0]+fx[2]+fx[7]*(1+U.tide.value.w))*glow,U.pan.value,U.lift.value,3.1,1.85,1.02);
+ add((fx[1]+fx[5])*glow,b.x,b.y,2.2,1.35,.78);
+ add((fx[3]+fx[4])*glow,b.x,b.y,.42,1.15,1.65);
+ add((fx[6]+fx[8]+fx[10]+fx[11])*.35*glow,e.x,e.y,1.,1.,1.);
+ add((fx[9]??0)*.5*glow,e.x,e.y,.8,1.,1.35);
+ add(external*glow,0,.2,1.05,1.,1.05);
+ if(dir.lengthSq()<1e-6)dir.set(.62,.52,.8);
+ dir.normalize()
 }
 const skyFrame=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
 const worldWeights=new Float32Array(worldNames.length);worldWeights[4]=1;
@@ -150,6 +194,13 @@ Object.assign(U,{farScene:{value:farPost.texture},portal:{value:new T.Vector4(0,
  eater:{value:new T.Vector4(0,13,0,0)},tide:{value:new T.Vector4(0,1,1,0)}});
 const mirrorSky=mat(mirrorSkyShader);
 const wormhole=mat(portalSource);
+// The lights of the sky chain are free at this point and hold a soft copy of the sky.
+U.softSky={value:null};
+function soften(from){
+ let source=from.texture;
+ for(const t of [gleam[0],spill[0],spill[1]]){U.src.value=source;draw(blur,t);source=t.texture}
+ U.softSky.value=source
+}
 function throughPortal(){
  const {x,y}=U.res.value,r=U.portal.value.x,k=r<.12?.4:r<.3?.6:1;
  joined.setSize(x,y);
@@ -159,7 +210,7 @@ function throughPortal(){
  farWeights.fill(0);farWeights[nextWorld[activeWorld]]=1;
  // The ice giant has to fit into the throat. It reaches its full size as the view opens.
  if(farWeights[5]){const small=.40+.28*smooth(U.res.value.x/U.res.value.y,.6,1.7);placeGiant(small+(1-small)*smooth(r,.5,1.6))}
- U.frontier.value=farWeights.subarray(7);U.worlds.value=farWeights.subarray(0,7);U.universe.value=farSky.texture;draw(landscape,farPost);drawIce(farPost,farWeights[5]);
+ U.frontier.value=farWeights.subarray(7);U.worlds.value=farWeights.subarray(0,7);U.universe.value=farSky.texture;soften(farSky);drawWorlds(farPost,farWeights);drawIce(farPost,farWeights[5]);
  U.frontier.value=nearFrontier;U.worlds.value=nearWorlds;U.universe.value=skyFrame.texture
  }
  U.src.value=post.texture;draw(wormhole,joined);
@@ -280,9 +331,13 @@ function finish(){
  if(plain||whole)draw(final,target);
  else {draw(final,plate);draw(artistic,target)}
  if(!scene)return;
- if(profiled&&(worldWeights[4]>.0001||open&&nextWorld[activeWorld]===4))traceSkyline();
+ const standing=grounds.filter(id=>worldWeights[id]>.0001||open&&nextWorld[activeWorld]===id);
+ if([1,2,5,11,...standing].some(id=>worldWeights[id]>.0001||open&&nextWorld[activeWorld]===id)){
+  reliefs.shape(tier);placeLamp();
+  if(profiled&&standing.length)traceSkylines(standing)
+ }
  if(worldWeights[6]>.0001||open&&nextWorld[activeWorld]===6)drawClouds();
- draw(landscape,post);passInFront(post);drawIce(post,worldWeights[5]);
+ soften(skyFrame);drawWorlds(post,worldWeights);passInFront(post);drawIce(post,worldWeights[5]);
  const view=open?throughPortal():post;
  U.src.value=view.texture;draw(highlights,gleam[0]);
  draw(skylineGlow,spill[0]);
@@ -857,7 +912,8 @@ function resizeBuffers(w,h){
  if(layered){const k=Math.min(.5,Math.sqrt(2100000/(w*h)));fogLayers.setSize(Math.ceil(w*k),Math.ceil(h*k))}
  U.res.value.set(w,h);levels.forEach((t,i)=>t.setSize(Math.max(1,w>>i),Math.max(1,h>>i)));dirty=true
 }
-function draw(m,t){quad.material=m;gl.setRenderTarget(t);gl.render(quad,cam)}
+function draw(m,t,layer=0){quad.material=m;gl.setRenderTarget(t,layer);gl.render(quad,cam)}
+const reliefs=createReliefs(gl,U,mat,draw);
 let dirty=true,playing=true,speed=1,e=.16,y=0,z=1,last=0,drag=null;
 let flight=true,clock=0,entry=null,elapsed=0,base=0;
 function manual(){
@@ -977,6 +1033,7 @@ function frame(now){
 function render5(dt,beat){
  const originalZoom=U.zoom.value;U.zoom.value*=settings.mass;
  if(spatial()){
+  reliefs.shape(tier)
   spatialRenderer??=createFlight(gl,U,mat,draw)
   spatialRenderer(clock,look,levels[0],program===silver,holeLook==='silver')
  }else{placeGiant();drawPhenomena()}
@@ -1809,12 +1866,19 @@ navigation({setProgram,startJourney,explore(){
 
 // Compile the next full-screen passes during idle time without changing the displayed frame.
 if('requestIdleCallback' in window){
- const queue=[landscape,cosmos,cloudPass,cloudJoin,events,wormhole]
+ const queue=[...reliefs.materials,landscape,...Object.values(scapes),...Object.values(sightLines),cosmos,cloudPass,cloudJoin,events,wormhole]
+ const queued=queue.length
  const warm=async()=>{
   if(document.hidden||gl.getContext().isContextLost())return
   const scene=new T.Scene()
   scene.add(new T.Mesh(quad.geometry,queue.shift()))
-  try{await gl.compileAsync(scene,cam)}catch(error){console.warn('Shader-Vorladen',error)}
+  // A program belongs to the colours of its target, and all of these draw into a texture.
+  gl.setRenderTarget(post);
+  const ready=gl.compileAsync(scene,cam);
+  gl.setRenderTarget(null);
+  try{await ready}catch(error){console.warn('Shader-Vorladen',error)}
+  // With their programs ready, the maps take a moment and no journey has to wait for them.
+  if(queue.length===queued-reliefs.materials.length)reliefs.shape(tier)
   if(queue.length)requestIdleCallback(warm)
  }
  requestIdleCallback(warm)

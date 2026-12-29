@@ -88,6 +88,10 @@ vec3 iceGiant(vec2 p,vec3 bg){
   vec3 gas=mix(vec3(.004,.022,.030),vec3(.075,.33,.41),smoothstep(0.,.42,day));
   gas=mix(gas,vec3(.36,.71,.79),smoothstep(.30,.92,day));
   gas*=.88+.42*(bands-.5)+.16*(drift-.5);
+  // Relief of the cloud belts, strongest where the sun stands low.
+  vec4 band=belts(q,1.4*drift,1.6*pixel);
+  vec3 low=vec3(dot(L,side),dot(L,axis),dot(L,front));low.xz=rot(time*.012)*low.xz;
+  gas*=mix(1.,raised(q,band.yzw,low,.030),.75);
   gas+=vec3(.62,.80,.84)*wisps*day*.62;
   float rim=pow(1.-face,3.2);
   gas+=vec3(.14,.46,.95)*pow(1.-face,7.)*(.13+day);

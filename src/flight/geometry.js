@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {worlds} from './track.js'
 export function ringPlanes(){
  return worlds.map(w=>new T.Vector3(0,1,0).addScaledVector(w.side,w.id===2?-.16:.055).addScaledVector(w.forward,w.id===5?-.09:.08).normalize())
@@ -44,56 +45,38 @@ function terrain(w){
  geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(indices);geo.computeVertexNormals()
  return geo
 }
-const vertexShader=`
-varying vec3 point,face;
-void main(){
- vec3 p=position,N=normal;
- #ifdef USE_INSTANCING
- p=(instanceMatrix*vec4(p,1.)).xyz;
- N=mat3(instanceMatrix)*(N/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz)));
- #endif
- point=(modelMatrix*vec4(p,1.)).xyz;
- face=normalize(mat3(modelMatrix)*N);
- gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
-}`
-const fragmentShader=`
-varying vec3 point,face;
-uniform vec3 tint,sun,center;
-uniform highp sampler3D turbulence;
-uniform int kind;
-float n(vec3 p){return textureLod(turbulence,p/96.,0.).r;}
-void main(){
- vec3 q=point-center,L=normalize(sun-point),V=normalize(cameraPosition-point);
- vec3 N=normalize(face);
- float grain=n(q*3.)*.55+n(q*12.)*.3+n(q*49.)*.15;
- float light=max(0.,dot(N,L));
- float rim=pow(1.-clamp(dot(N,V),0.,1.),4.);
- float altitude=dot(N,normalize(q));
- vec3 base=tint*(.48+grain);
- if(kind==4)base=mix(vec3(.077,.099,.14),base,smoothstep(.35,.76,altitude+.27*(grain-.5)));
- if(kind==9)base*=.84+.16*sin(q.y*13.+grain);
- vec3 col=base*(vec3(.165,.23,.33)+vec3(1.,.72,.47)*light*1.52);
- if(kind==8)col+=vec3(.094,.75,1.)*(.54*rim+.2*grain+.39*pow(abs(dot(L,V)),8.));
- if(kind==10)col+=vec3(1.2,.19,.015)*exp(-135.*abs(grain-.47));
- col+=vec3(.58,.8,1.)*pow(max(0.,dot(reflect(-L,N),V)),31.)*.4;
- float haze=1.-exp(-.009*distance(point,cameraPosition));
- if(kind==4||kind==9||kind==8)col+=haze*mix(vec3(.15,.23,.39),vec3(.55,.23,.13),light)*.57;
- gl_FragColor=vec4(col,1.);
-}`
-export function populate(scene,texture,planes){
+// A six-sided crystal with a pointed end, one unit high.
+function crystal(){
+ const v=[],ring=(y,r)=>Array.from({length:6},(_,i)=>new T.Vector3(r*Math.cos(i*Math.PI/3),y,r*Math.sin(i*Math.PI/3)))
+ const low=ring(-.5,.92),high=ring(.24,1),tip=new T.Vector3(.12,.5,-.08)
+ for(let i=0;i<6;i++){
+  const j=(i+1)%6
+  for(const p of [low[i],high[i],low[j],low[j],high[i],high[j],high[i],tip,high[j]])v.push(...p.toArray())
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.computeVertexNormals()
+ return geo
+}
+// Shared corners, as the shader breaks every stone out of this ball anew.
+function ball(){
+ const geo=new T.IcosahedronGeometry(1,2)
+ geo.deleteAttribute('uv');geo.deleteAttribute('normal')
+ const shared=mergeVertices(geo);shared.computeVertexNormals()
+ return shared
+}
+// Terrain farther away than this is left to the globe underneath.
+export const sight=440
+// paint(world, instanced) returns the material of a mesh.
+export function populate(scene,paint,planes){
  const rnd=randomSource()
- const colors={2:0xb89c73,3:0x443c41,4:0xd9f4ff,5:0xbcd3ec,7:0x995222,8:0x3cdafa,9:0xe26232,10:0x63544a,12:0x174c60,14:0xffae81}
- const mat=w=>new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{
-  kind:{value:w.id},sun:{value:w.sun},center:{value:w.center},tint:{value:new T.Color(colors[w.id])},turbulence:{value:texture}
- }})
  for(const id of [3,4,7,8,9,12]){
-  const w=worlds[id],mesh=new T.Mesh(terrain(w),mat(w))
-  mesh.position.copy(w.center);scene.add(mesh)
+  const w=worlds[id],mesh=new T.Mesh(terrain(w),paint?.(w))
+  mesh.position.copy(w.center);mesh.userData={near:sight,world:id,rises:true};scene.add(mesh)
  }
  for(const id of [2,5,8,10]){
   const w=worlds[id],count=id===8?750:1700
-  const geometry=id===8?new T.CylinderGeometry(.08,1,1,5,1):new T.IcosahedronGeometry(1,0)
-  const mesh=new T.InstancedMesh(geometry,mat(w),count)
+  const geometry=id===8?crystal():ball()
+  const mesh=new T.InstancedMesh(geometry,paint?.(w,true),count)
   const p=new T.Object3D(),axis=planes[id],u=new T.Vector3().crossVectors(axis,w.forward).normalize(),v=new T.Vector3().crossVectors(axis,u)
   for(let i=0;i<count;i++){
    if(id===8){
@@ -111,7 +94,7 @@ export function populate(scene,texture,planes){
    }
    p.updateMatrix();mesh.setMatrixAt(i,p.matrix)
   }
-  mesh.position.copy(w.center);scene.add(mesh)
+  mesh.position.copy(w.center);mesh.userData={near:id===8?sight:0,world:id};scene.add(mesh)
  }
  // Dust is a physical field in the nursery, with perspective and depth testing.
  const pos=[]

@@ -20,6 +20,12 @@ float fb(vec3 p){
  for(int j=0;j<5;j++){g+=w*n(p);p=p.yzx*2.08+13.71;w*=.49;}
  return g;
 }
+// The same noise for a pixel w wide: octaves finer than that fade into their mean.
+float fbFine(vec3 p,float w){
+ float g=0.,a=.52;
+ for(int j=0;j<5;j++){g+=a*mix(n(p),.5,smoothstep(.4,1.2,w));p=p.yzx*2.08+13.71;w*=2.08;a*=.49;}
+ return g;
+}
 vec2 hit(vec3 o,vec3 d,float r){
  float b=dot(-o,d);
  vec3 h=o+d*b;
@@ -50,27 +56,33 @@ vec3 sunLight(vec3 d,vec3 v,float size,vec3 tint){
  float atten=min(1.,sq(405./l))*smoothstep(.0,.48,dot(d,v/l));
  return tint*atten*(disc*3.8+.54*exp(-abs(r-1.)*.75)+.22*exp(-r*.39)+.13*exp(-r*.14));
 }
+//LIGHT
 vec3 ocean(int id,vec3 p,vec3 N,vec3 d,vec3 L,float dist){
  vec3 q=p-bodies[id].xyz;
  vec2 slope=vec2(0.),axis=vec2(.32,.95);
- float k=1.45,a=.087,crest=0.;
+ // Waves are drawn out in depth, so the grazing view decides what a pixel can still show.
+ float k=1.45,a=.087,crest=0.,foot=dist/(res.y*max(.10,dot(-d,N)));
  for(int j=0;j<9;j++){
   float omega=round(sqrt(9.81*k)*900./(2.*PI))*2.*PI/900.;
   float f=k*dot(q.xz,axis)-omega*seconds;
-  float weight=a*(1.-smoothstep(.33,3.,k*dist/res.y));
+  float weight=a*(1.-smoothstep(.33,3.,k*foot));
   slope+=weight*axis*cos(f+.42*sin(f));
   crest+=weight*sin(f);
   axis=rot(2.4)*axis;k*=1.83;a*=.78;
  }
+ // Ripples between the waves come from a displacement map drifting over the water.
+ vec2 a1=rot(.7)*q.xz,a2=rot(2.2)*q.xz;
+ vec2 ripple=relief(6.,a1/11.+vec2(.16,.28)*sin(2.*PI*seconds/900.),foot/11.).yz*rot(.7)+relief(1.,a2/6.3-vec2(.24,.12)*cos(2.*PI*seconds/900.),foot/6.3).yz*rot(2.2);
+ slope+=.0045*ripple;
  vec3 M=normalize(N+vec3(slope.x,0.,slope.y));
  vec3 r=reflect(d,M);
  float F=.022+.978*pow(1.-sat(dot(-d,M)),5.);
- float spec=pow(sat(dot(r,L)),380.);
+ float spec=.32*lit(M,-d,L,vec3(0.),sqrt(.085+.10*smoothstep(.2,4.,foot)),.022).r;
  float glow=pow(sat(dot(r,L)),13.);
  float foam=smoothstep(.115,.23,crest)*smoothstep(.37,.75,fb(q*6.));
  vec3 color=id==7?vec3(.083,.032,.006):vec3(.002,.029,.056);
  color+=F*(air(id)*.22+vec3(1.,.49,.18)*glow);
- color+=vec3(1.,.68,.37)*(3.1*spec+.25*glow)+vec3(.54,.77,.89)*foam;
+ color+=vec3(1.,.68,.37)*(min(5.,3.1*spec)+.25*glow)+vec3(.54,.77,.89)*foam;
  if(id==12)color+=vec3(.005,1.05,.71)*smoothstep(.47,.72,fb(q*.53+vec3(sin(2.*PI*seconds/900.),0.,cos(2.*PI*seconds/900.))*5.)+crest)*(.19+2.2*foam);
  return color;
 }
@@ -80,13 +92,14 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
  float facing=smoothstep(-.18,.54,day);
  vec3 q=N*8.;
  q.xz=rot(2.*PI*seconds/900.)*q.xz;
- float g=fb(q),f=fb(q*5.+g*2.3);
+ float px=1.4*t/(res.y*bodies[id].w*max(.15,mu))*8.;
+ float g=fbFine(q,px),f=fbFine(q*5.+g*2.3,px*5.);
  vec3 color=vec3(.092,.074,.066)*(.48+f);
  if(id==3||id==7||id==12)color=ocean(id,p,N,d,L,t);
  if(id==1){
   float land=smoothstep(.48,.57,g+.08*f);
   color=mix(vec3(.006,.047,.12),vec3(.09,.17,.12),land);
-  float veil=fb(q*7.+g*6.+2.*sin(2.*PI*seconds/900.));
+  float veil=fbFine(q*7.+g*6.+2.*sin(2.*PI*seconds/900.),px*7.);
   color=mix(color,vec3(.79,.84,.9)*(.44+.6*f),smoothstep(.45,.66,veil));
   color+=vec3(1.,.5,.1)*pow(n(q*73.),13.)*land*(1.-facing)*2.;
  }
@@ -99,13 +112,14 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
    v=rot(5.2*exp(-length(v)*8.)+2.*PI*seconds/100.)*v;
    flow=vec3(v*47.,length(v)*185.);
   }else flow=vec3(q.x*.64,lat*48.,q.z*.64);
-  float w=fb(flow+.85*fb(flow*.36));
-  float bands=fb(flow*2.7+3.1*w);
+  float fine=px*(id==11?20.:6.);
+  float w=fbFine(flow+.85*fbFine(flow*.36,fine*.36),fine);
+  float bands=fbFine(flow*2.7+3.1*w,fine*2.7);
   color=mix(vec3(.008,.045,.13),id==2?vec3(.98,.58,.29):vec3(.23,.76,.94),smoothstep(.13,.93,w*.78+.32*bands));
   if(id==11){
    float cyclone=length(N.xz)+.021*(bands-.5);
    float wall=exp(-sq((cyclone-.085)*33.));
-   float convection=fb(flow*2.15+bands*1.7);
+   float convection=fbFine(flow*2.15+bands*1.7,fine*2.15);
    color=mix(vec3(.002,.015,.057),vec3(.21,.56,.98),smoothstep(.3,.78,.62*w+.38*convection));
    color*=.045+smoothstep(.039,.091,cyclone);
    color+=vec3(.32,.68,.94)*wall*pow(convection,2.)*1.9;
@@ -117,18 +131,39 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
   }
  }
  if(id==6){
-  float b=fb(q*2.+2.*sin(2.*PI*seconds/900.));
-  float relief=fb(q*12.+b*4.);
+  float b=fbFine(q*2.+2.*sin(2.*PI*seconds/900.),px*2.);
+  float relief=fbFine(q*12.+b*4.,px*12.);
   color=mix(vec3(.106,.175,.32),vec3(1.,.84,.67),smoothstep(.22,.74,b+relief*.28));
  }
  if(id==4||id==8)color=mix(vec3(.035,.19,.29),vec3(.91,.97,.99),f);
  if(id==9)color=mix(vec3(.28,.044,.014),vec3(.92,.44,.17),g);
- if(id==10)color+=vec3(1.6,.24,.012)*exp(-105.*abs(f-.42));
+ vec3 molten=vec3(0.);
  if(id==13)return color*.015;
+ // Relief from the displacement maps, lit at a low angle near the terminator.
+ float pixel=1.4*t/(res.y*bodies[id].w*max(.15,mu)),turn=2.*PI*seconds/900.;
+ vec3 u=N,sunny=L;u.xz=rot(turn)*u.xz;sunny.xz=rot(turn)*sunny.xz;
+ if(id==5||id==2){
+  vec3 A=planes[id],B=normalize(cross(A,vec3(0.,0.,1.))),C=cross(B,A);
+  vec3 a=vec3(dot(N,B),dot(N,A),dot(N,C)),b=vec3(dot(L,B),dot(L,A),dot(L,C));
+  a.xz=rot(turn)*a.xz;b.xz=rot(turn)*b.xz;
+  color*=mix(1.,raised(a,belts(a,g,pixel).yzw,b,.030),.8);
+ }else if(id==11)color*=1.;
+ else if(id!=3&&id!=7&&id!=12){
+  float layer=id==10?2.:id==9?1.:id==6?6.:id==1?3.:0.,tile=id==6?.16:id==9?.34:id==10?.62:.42;
+  vec4 h=wrapped(layer,u,tile,pixel),fine=wrapped(id==10?4.:layer,u+.37,tile*.23,pixel);
+  float depth=id==10?.055:id==6?.0016:id==1?.010:.022;
+  color*=raised(u,h.yzw+.23*fine.yzw,sunny,depth)*mix(1.,.55+.75*fine.x,id==10?.8:.35);
+  if(id==10){
+   // Molten rock shows only where the crust has torn open.
+   vec4 crust=wrapped(7.,u+.11,.55,pixel);
+   float torn=smoothstep(.42,.70,g+.25*(f-.5)),seam=1.-smoothstep(.02,.34,crust.x);
+   molten=torn*(vec3(2.6,.40,.035)*seam*seam+vec3(.30,.030,.002)*smoothstep(.9,.2,crust.x));
+  }
+ }
  float illumination=.11+1.27*max(day,0.)+.36*facing;
  if(id==7||id==3||id==12)illumination=.76+.24*facing;
  vec3 rim=air(id)*pow(1.-mu,3.3)*(.09+.65*facing);
- return color*illumination+rim;
+ return color*illumination+rim+molten;
 }
 // Integrate extinction and sunward optical depth in a finite spherical cloud layer.
 vec3 cloudBank(vec3 o,vec3 d,float depth,vec3 background){

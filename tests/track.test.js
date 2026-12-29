@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {worlds,order,duration,cameraAt,position,radius,eccentricity} from '../src/flight/track.js'
 import {PerspectiveCamera,Quaternion,Vector3,Scene,Matrix4,Triangle} from 'three'
+import {MathUtils} from 'three'
+import fs from 'node:fs'
 import {populate,ringPlanes} from '../src/flight/geometry.js'
 import {silverCamera,silver} from '../src/flight/silver.js'
 test('Silver Horizon keeps the core centred and loops in both orientations',()=>{
@@ -46,18 +48,27 @@ test('No jumps at 60 Hz or collisions with solid planets',()=>{
  const peakSpeed=2*Math.PI*radius/duration*(1+eccentricity)
  assert.ok(step*60<peakSpeed*1.1&&turn<.012&&gap>2&&acceleration<6)
 })
+// The strongest displacement any map can add to a vertex, as terrain.glsl spreads it.
+const source=fs.readFileSync('src/flight/terrain.glsl','utf8')
+const highest=Math.max(...[...source.slice(source.indexOf('vec4 massif'),source.indexOf('#ifdef VERTEX')).matchAll(/([\d.]+)\*w/g)].map(m=>+m[1]))
 test('Camera clears terrain, crystals and debris along the low passes',()=>{
+ assert.ok(highest>1)
  const scene=new Scene()
  populate(scene,null,ringPlanes())
  const transform=new Matrix4(),nearest=new Vector3()
  for(const mesh of scene.children){
   if(!mesh.isMesh)continue
-  const id=mesh.material.uniforms.kind.value,w=worlds[id]
+  const id=mesh.userData.world,w=worlds[id]
   const pos=mesh.geometry.attributes.position,index=mesh.geometry.index
   const samples=[]
   const start=order.indexOf(id)*60
   for(let i=-100;i<500;i++)samples.push(position(start+i*.08).sub(mesh.position))
-  const at=i=>new Vector3().fromBufferAttribute(pos,index?index.getX(i):i).applyMatrix4(transform)
+  const at=i=>{
+   const p=new Vector3().fromBufferAttribute(pos,index?index.getX(i):i).applyMatrix4(transform)
+   if(!mesh.userData.rises)return p
+   const x=p.dot(w.side),away=Math.hypot(x,p.dot(w.forward)),s=MathUtils.smoothstep
+   return p.setLength(p.length()+highest*s(Math.abs(x),9,26)*(1-s(away,54,74)))
+  }
   let clearance=Infinity
   for(let j=0;j<(mesh.count||1);j++){
    if(mesh.isInstancedMesh)mesh.getMatrixAt(j,transform)
