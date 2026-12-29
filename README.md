@@ -1,12 +1,12 @@
 # UMBRA 9.0 · Beyond Infinity
 
-Interaktive WebGL-2-Reise mit 15 Schauplätzen, 18 sichtbaren Himmelsmotiven (inklusive Original), neun Bildstilen und zwei Tonspuren.
+Interaktive WebGL-2-Reise mit sechs Schauplätzen im All, 18 sichtbaren Himmelsmotiven (inklusive Original), neun Bildstilen und zwei Tonspuren.
 
-![Von der Küste ins All](assets/scenes/12.jpg)
+![Rings of Eternity](assets/scenes/2.jpg)
 
 ## Starten
 
-[Silver Horizon](https://xdragonclawx.github.io/Umbra-Demo/#silver) ist ein achtsekündiger Kameraflug um das Schwarze Loch. Die Kamera rollt beim Anflug über die leuchtende Scheibe und kehrt nahtlos zum Ausgangspunkt zurück. Im [durchgehenden Rundflug](https://xdragonclawx.github.io/Umbra-Demo/#flight) erscheint das Schwarze Loch ab 13:00. Im Hauptmenü oder unter **Studio → Reise → Schwarzes Loch** kannst du für den Rundflug zwischen **Klassisch** (Standard) und **Silver Horizon** wechseln. Der Browser speichert deine Wahl. Beide Ansichten lassen sich im Programmmenü auswählen.
+[Silver Horizon](https://xdragonclawx.github.io/Umbra-Demo/#silver) ist ein achtsekündiger Kameraflug um das Schwarze Loch. Die Kamera rollt beim Anflug über die leuchtende Scheibe und kehrt nahtlos zum Ausgangspunkt zurück. Im [durchgehenden Rundflug](https://xdragonclawx.github.io/Umbra-Demo/#flight) erscheint das Schwarze Loch ab 5:00. Im Hauptmenü oder unter **Studio → Reise → Schwarzes Loch** kannst du für den Rundflug zwischen **Klassisch** (Standard) und **Silver Horizon** wechseln. Der Browser speichert deine Wahl. Beide Ansichten lassen sich im Programmmenü auswählen.
 
 Die fertige HTML-Datei in Edge, Chrome oder einem anderen Browser mit WebGL 2 öffnen. Alle Medien sind darin enthalten. Für die Entwicklung mit Node.js 22 im Projektverzeichnis ausführen:
 
@@ -20,11 +20,11 @@ Danach liegt die Offline-Version in `dist/index.html`. Mit `npm run dev` entsteh
 
 ## Bedienung
 
-**[3D-Rundflug direkt starten](https://xdragonclawx.github.io/Umbra-Demo/#flight)** oder im Startmenü „Alle Welten · 3D“ wählen. Diese Reise besucht alle 15 Schauplätze auf einer geschlossenen Bahn in 15 Minuten. Ziehen schwenkt die Kamera während des Flugs, das Mausrad zoomt, ein Doppelklick stellt die geführte Blickrichtung wieder her. Über die Kapitel und die Zeitleiste sind direkte Sprünge möglich. Die automatische Fahrt selbst enthält keine Schnitte oder Szenenüberblendungen.
+**[3D-Rundflug direkt starten](https://xdragonclawx.github.io/Umbra-Demo/#flight)** oder im Startmenü „Alle Welten · 3D“ wählen. Diese Reise besucht alle sechs Schauplätze auf einer geschlossenen Bahn in sechs Minuten. Ziehen schwenkt die Kamera während des Flugs, das Mausrad zoomt, ein Doppelklick stellt die geführte Blickrichtung wieder her. Über die Kapitel und die Zeitleiste sind direkte Sprünge möglich. Die automatische Fahrt selbst enthält keine Schnitte oder Szenenüberblendungen.
 
-Die 3D-Route führt über Silent Shore, Sea of Clouds und Last Horizon zu den Uranusringen. Es folgen Titan’s Silence, The Red Expanse, Broken Moon, Frozen World, Crystal Abyss und Rings of Eternity. Über Neptune’s Eye, Stellar Nursery, The Void und Deep Space erreicht die Kamera Eventide und kehrt zur Küste zurück.
+Die 3D-Route führt von Last Horizon über Rings of Uranus, Rings of Eternity, Stellar Nursery und The Void zum Schwarzen Loch in Deep Space und zurück.
 
-Über die Wortmarke oben links geht es zurück ins Hauptmenü. Die Startseite bietet eine Reiseauswahl, Erkunden, Dream und Studio. In Erkunden lassen sich Szenen und Phänomene kombinieren. Die Option „Passenden Schauplatz wählen“ abschalten, um die Landschaft beizubehalten. Mit der Maus ziehen, um die Kamera selbst zu führen. Das Scrollrad verändert den Zoom.
+Über die Wortmarke oben links geht es zurück ins Hauptmenü. Die Startseite bietet eine Reiseauswahl, Erkunden, Dream und Studio. In Erkunden lassen sich Szenen und Phänomene kombinieren. Die Option „Passenden Schauplatz wählen“ abschalten, um die Szene beizubehalten. Mit der Maus ziehen, um die Kamera selbst zu führen. Das Scrollrad verändert den Zoom.
 
 | Taste | Funktion |
 | --- | --- |
@@ -43,12 +43,12 @@ Die Adresszusätze `#journey`, `#dream`, `#abyss` und `#ascension` überspringen
 
 | Programm | Dauer | Verlauf |
 | --- | --- | --- |
-| Alle Welten · 3D | 15 min | Durchgehender Rundflug durch 15 Welten mit frei schwenkbarer Kamera |
-| Beyond Infinity | 20 min | Küste, Wolken, Atmosphäre, Uranus, Sternengeburt, Supernova, Wurmloch, Schwarzes Loch und Heimkehr |
-| Celestial Dreams | 30 min | Sechs ruhige Kapitel über Wasser, Kristallen und Wolken |
+| Alle Welten · 3D | 6 min | Durchgehender Rundflug durch sechs Welten mit frei schwenkbarer Kamera |
+| Beyond Infinity | 20 min | Planetenrand, Polarlicht, Finsternis, Uranus, Sternengeburt, Supernova, Wurmloch, Schwarzes Loch und Heimkehr |
+| Celestial Dreams | 30 min | Sechs ruhige Kapitel zwischen Polarlicht, Ringen und Nebeln |
 | The Life of a Star | 10 min | Vom Gasnebel bis zum Pulsar |
 | The End of Everything | 15 min | Planetenkollision, Magnetar, Gammablitz, Verschmelzung und Leere |
-| Classic | 15 min | Die ursprüngliche Route aus Umbra 8 |
+| Classic | 15 min | Die Kamerafahrt aus Umbra 8 mit heutigen Schauplätzen |
 | Infinity | endlos | Je 24 neu kombinierte Abschnitte von 90 Sekunden |
 | Into the Abyss | 5 min | Separater Tiefflug über die Akkretionsscheibe über B oder Studio → Reise |
 
@@ -69,6 +69,8 @@ In Dream wechseln Szenen und Phänomene alle 92 Sekunden. Nach dem letzten Kapit
 | assets | Medien und gerenderte Vorschauen |
 | tests | Automatische Prüfungen und Browseraufnahmen |
 
+Neun Landschaften auf Planeten und Monden sind ausgeblendet: Silent Shore, Frozen World, Sea of Clouds, Titan’s Silence, Crystal Abyss, The Red Expanse, Broken Moon, Neptune’s Eye und Eventide. Ihr Code bleibt erhalten. Die Liste `hiddenWorlds` in `src/worlds/catalog.js` bestimmt, was im Menü, in Dream, in freien Reisen und im Rundflug fehlt. Der Rundflug legt seine Bahn nach der Zahl der sichtbaren Welten an.
+
 Die numerischen Positionen der alten Katalogeinträge bleiben für Shader und Favoriten erhalten. Neue Kapitel in `src/journeys/programs.js` verwenden die Namen der Welten und Phänomene. Die ursprünglichen Shader erhalten Teilansichten der Gewichtungsarrays, die neuen Pässe die übrigen acht Einträge. `Renderer.js` koordiniert weiterhin den gemeinsam genutzten Zustand, die bestehenden Laborregler und den Export.
 
 ### Oberflächen und Licht
@@ -83,7 +85,7 @@ Acht Displacement Maps (`src/worlds/relief.glsl`) entstehen beim Laden auf der G
 
 `npm test` prüft Zeitachsen, Kamerawerte, Kataloge, Vorschaubilder und Auflösung. Nach dem Build laufen mit installiertem Edge zusätzlich `node tests/browser.js`, `node tests/trips.js` und `node tests/gallery.js`. Die Browserprüfungen schreiben Aufnahmen in das übergeordnete Verzeichnis. Mit der Umgebungsvariable `CARDS=1` ersetzt der Galerie-Test die neuen Vorschaubilder in assets. Danach erneut bauen.
 
-Mit `node tests/flight.js` lassen sich 47 feste Blickpunkte überprüfen. `node tests/flythrough.js` rendert die gesamte Bahn in 720 Zeitschritten in das Verzeichnis `../flythrough` und prüft die Kapitel sowie den Schleifenschluss.
+Mit `node tests/flight.js` lassen sich 20 feste Blickpunkte überprüfen. `node tests/flythrough.js` rendert die gesamte Bahn in 288 Zeitschritten in das Verzeichnis `../flythrough` und prüft die Kapitel sowie den Schleifenschluss.
 
 Im 3D-Flug berechnet die Kamera ihre Position und Orientierung ausschließlich aus der Flugzeit und dem manuellen Blickwinkel. Das Kapitel steuert die Anzeige und den Raumklang. Die Planeten und ihre Ringe werden durch Strahlschnitte in Weltkoordinaten berechnet, die Landschaften und Trümmer durch Dreiecksnetze. Beide verwenden denselben Tiefenpuffer. Größen und Entfernungen sind für den Rundflug verkürzt. Die Welten sind eigene räumliche Interpretationen der bisherigen Motive. Die früheren Reisen und Dream verwenden weiterhin ihre bisherigen Shader und Überblendungen. Bei schwacher Grafikleistung „Performance“ wählen und die automatische Auflösung aktiviert lassen. Aufnahmeformat und Bildrate hängen vom Browser und von der GPU ab.
 

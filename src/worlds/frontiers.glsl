@@ -198,7 +198,7 @@ vec3 front9(int i,vec2 p,vec3 bg){
  }
  if(i==6){
   float d=length(p-vec2(.21,.08));
-  cover=0.;return .055*bg+vec3(1.,.65,.35)*(.06*exp(-42.*d)+exp(-1200.*d));
+  cover=0.;return .34*bg+vec3(1.,.65,.35)*(.06*exp(-42.*d)+exp(-1200.*d));
  }
 #endif
 #if SCAPE==11

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {programs,pose,generate} from '../src/journeys/programs.js'
-import {worldNames,worldLabels} from '../src/worlds/catalog.js'
+import {worldNames,worldLabels,hiddenWorlds,shownWorlds} from '../src/worlds/catalog.js'
 import {phenomenonNames,hiddenFx,homes} from '../src/phenomena/catalog.js'
 import {resolution,adapt} from '../src/core/Quality.js'
 import {tourAt,abyssPose} from '../src/core/Camera.js'
@@ -15,13 +15,14 @@ test('Every world and visible phenomenon has a preview and a destination',()=>{
   assert.equal(new Set(items).size,items.length)
   items.forEach((_,i)=>assert.ok(fs.statSync('assets/'+dir+'/'+i+'.jpg').size>1000))
  }
- homes.forEach(i=>assert.ok(worldNames[i]))
+ assert.equal(shownWorlds.length,6)
+ homes.forEach(i=>assert.ok(shownWorlds.includes(i)))
 })
 for(const [id,p] of Object.entries({...programs,random:generate(930)}))test(id+' timeline and camera',()=>{
  let last=-1
  assert.equal(p.chapters[0][0],0)
  for(const [t,w,name,f] of p.chapters){
-  assert.ok(last<t&&t<p.duration&&name&&worldNames[w]&&phenomenonNames[f]&&!hiddenFx.includes(f))
+  assert.ok(last<t&&t<p.duration&&name&&worldNames[w]&&!hiddenWorlds.includes(w)&&phenomenonNames[f]&&!hiddenFx.includes(f))
   last=t
  }
  if(id==='classic')return

@@ -18,7 +18,7 @@ test('Crossfades are monotone, symmetric and meet at rest',()=>{
 })
 test('Consecutive chapters keep the clock of their shared sky',()=>{
  const rows=programs.beyond.chapters
- assert.equal(eventTime(rows,1,125),125)
+ assert.equal(eventTime(rows,1,125),5)
  assert.equal(eventTime(rows,2,245),5)
  assert.equal(eventTime(rows,8,965),125)
  assert.equal(eventTime(rows,10,1175),95)

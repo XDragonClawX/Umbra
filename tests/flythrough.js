@@ -18,7 +18,7 @@ try{
   document.querySelector('#optimize').checked=false
   window.ms=100
  })
- for(let i=0;i<720;i++){
+ for(let i=0;i<duration/1.25;i++){
   const [chapter,photo]=await page.evaluate(i=>{
    advance(i ? ms+=1250 : ms)
    const canvas=document.querySelector('canvas')

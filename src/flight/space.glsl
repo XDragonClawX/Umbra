@@ -63,7 +63,7 @@ vec3 ocean(int id,vec3 p,vec3 N,vec3 d,vec3 L,float dist){
  // Waves are drawn out in depth, so the grazing view decides what a pixel can still show.
  float k=1.45,a=.087,crest=0.,foot=dist/(res.y*max(.10,dot(-d,N)));
  for(int j=0;j<9;j++){
-  float omega=round(sqrt(9.81*k)*900./(2.*PI))*2.*PI/900.;
+  float omega=round(sqrt(9.81*k)*LAP/(2.*PI))*2.*PI/LAP;
   float f=k*dot(q.xz,axis)-omega*seconds;
   float weight=a*(1.-smoothstep(.33,3.,k*foot));
   slope+=weight*axis*cos(f+.42*sin(f));
@@ -72,7 +72,7 @@ vec3 ocean(int id,vec3 p,vec3 N,vec3 d,vec3 L,float dist){
  }
  // Ripples between the waves come from a displacement map drifting over the water.
  vec2 a1=rot(.7)*q.xz,a2=rot(2.2)*q.xz;
- vec2 ripple=relief(6.,a1/11.+vec2(.16,.28)*sin(2.*PI*seconds/900.),foot/11.).yz*rot(.7)+relief(1.,a2/6.3-vec2(.24,.12)*cos(2.*PI*seconds/900.),foot/6.3).yz*rot(2.2);
+ vec2 ripple=relief(6.,a1/11.+vec2(.16,.28)*sin(2.*PI*seconds/LAP),foot/11.).yz*rot(.7)+relief(1.,a2/6.3-vec2(.24,.12)*cos(2.*PI*seconds/LAP),foot/6.3).yz*rot(2.2);
  slope+=.0045*ripple;
  vec3 M=normalize(N+vec3(slope.x,0.,slope.y));
  vec3 r=reflect(d,M);
@@ -83,7 +83,7 @@ vec3 ocean(int id,vec3 p,vec3 N,vec3 d,vec3 L,float dist){
  vec3 color=id==7?vec3(.083,.032,.006):vec3(.002,.029,.056);
  color+=F*(air(id)*.22+vec3(1.,.49,.18)*glow);
  color+=vec3(1.,.68,.37)*(min(5.,3.1*spec)+.25*glow)+vec3(.54,.77,.89)*foam;
- if(id==12)color+=vec3(.005,1.05,.71)*smoothstep(.47,.72,fb(q*.53+vec3(sin(2.*PI*seconds/900.),0.,cos(2.*PI*seconds/900.))*5.)+crest)*(.19+2.2*foam);
+ if(id==12)color+=vec3(.005,1.05,.71)*smoothstep(.47,.72,fb(q*.53+vec3(sin(2.*PI*seconds/LAP),0.,cos(2.*PI*seconds/LAP))*5.)+crest)*(.19+2.2*foam);
  return color;
 }
 vec3 surface(int id,vec3 p,vec3 d,float t){
@@ -91,16 +91,19 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
  float mu=sat(dot(-d,N)),day=dot(N,L);
  float facing=smoothstep(-.18,.54,day);
  vec3 q=N*8.;
- q.xz=rot(2.*PI*seconds/900.)*q.xz;
+ q.xz=rot(2.*PI*seconds/LAP)*q.xz;
  float px=1.4*t/(res.y*bodies[id].w*max(.15,mu))*8.;
  float g=fbFine(q,px),f=fbFine(q*5.+g*2.3,px*5.);
  vec3 color=vec3(.092,.074,.066)*(.48+f);
+ float solid=1.;
  if(id==3||id==7||id==12)color=ocean(id,p,N,d,L,t);
  if(id==1){
-  float land=smoothstep(.48,.57,g+.08*f);
+  float broad=fbFine(q*.33+3.7,px*.33);
+  float land=smoothstep(.47,.53,broad+.16*(g-.5)+.07*(f-.5));
   color=mix(vec3(.006,.047,.12),vec3(.09,.17,.12),land);
-  float veil=fbFine(q*7.+g*6.+2.*sin(2.*PI*seconds/900.),px*7.);
-  color=mix(color,vec3(.79,.84,.9)*(.44+.6*f),smoothstep(.45,.66,veil));
+  float veil=fbFine(q*vec3(.9,1.9,.9)+broad*3.+1.6*g+.5*sin(2.*PI*seconds/LAP),px*1.9)+.30*(f-.5);
+  float cloudy=smoothstep(.47,.74,veil);solid=land*(1.-cloudy);
+  color=mix(color,vec3(.79,.84,.9)*(.44+.6*f),cloudy);
   color+=vec3(1.,.5,.1)*pow(n(q*73.),13.)*land*(1.-facing)*2.;
  }
  if(id==5||id==2||id==11){
@@ -109,7 +112,7 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
   vec3 flow=q;
   if(id==11){
    vec2 v=N.xz;
-   v=rot(5.2*exp(-length(v)*8.)+2.*PI*seconds/100.)*v;
+   v=rot(5.2*exp(-length(v)*8.)+18.*PI*seconds/LAP)*v;
    flow=vec3(v*47.,length(v)*185.);
   }else flow=vec3(q.x*.64,lat*48.,q.z*.64);
   float fine=px*(id==11?20.:6.);
@@ -131,7 +134,7 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
   }
  }
  if(id==6){
-  float b=fbFine(q*2.+2.*sin(2.*PI*seconds/900.),px*2.);
+  float b=fbFine(q*2.+2.*sin(2.*PI*seconds/LAP),px*2.);
   float relief=fbFine(q*12.+b*4.,px*12.);
   color=mix(vec3(.106,.175,.32),vec3(1.,.84,.67),smoothstep(.22,.74,b+relief*.28));
  }
@@ -140,7 +143,7 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
  vec3 molten=vec3(0.);
  if(id==13)return color*.015;
  // Relief from the displacement maps, lit at a low angle near the terminator.
- float pixel=1.4*t/(res.y*bodies[id].w*max(.15,mu)),turn=2.*PI*seconds/900.;
+ float pixel=1.4*t/(res.y*bodies[id].w*max(.15,mu)),turn=2.*PI*seconds/LAP;
  vec3 u=N,sunny=L;u.xz=rot(turn)*u.xz;sunny.xz=rot(turn)*sunny.xz;
  if(id==5||id==2){
   vec3 A=planes[id],B=normalize(cross(A,vec3(0.,0.,1.))),C=cross(B,A);
@@ -151,8 +154,8 @@ vec3 surface(int id,vec3 p,vec3 d,float t){
  else if(id!=3&&id!=7&&id!=12){
   float layer=id==10?2.:id==9?1.:id==6?6.:id==1?3.:0.,tile=id==6?.16:id==9?.34:id==10?.62:.42;
   vec4 h=wrapped(layer,u,tile,pixel),fine=wrapped(id==10?4.:layer,u+.37,tile*.23,pixel);
-  float depth=id==10?.055:id==6?.0016:id==1?.010:.022;
-  color*=raised(u,h.yzw+.23*fine.yzw,sunny,depth)*mix(1.,.55+.75*fine.x,id==10?.8:.35);
+  float depth=id==10?.055:id==6?.0016:id==1?.006:.022;
+  color*=mix(1.,raised(u,h.yzw+.23*fine.yzw,sunny,depth)*mix(1.,.55+.75*fine.x,id==10?.8:.35),solid);
   if(id==10){
    // Molten rock shows only where the crust has torn open.
    vec4 crust=wrapped(7.,u+.11,.55,pixel);
@@ -172,7 +175,7 @@ vec3 cloudBank(vec3 o,vec3 d,float depth,vec3 background){
  float nearT=max(0.,span.x),farT=min(span.y,depth);
  if(farT<=nearT)return background;
  vec3 L=normalize(lights[6]-eye);
- vec3 drift=vec3(sin(2.*PI*seconds/900.),0.,cos(2.*PI*seconds/900.))*15.;
+ vec3 drift=vec3(sin(2.*PI*seconds/LAP),0.,cos(2.*PI*seconds/LAP))*15.;
  float trans=1.;
  vec3 lit=vec3(0.);
  int steps=tier==0?11:tier==1?20:30;
@@ -226,7 +229,7 @@ void main(){
  float closest=6000.;int id=-1;
  vec3 haze=vec3(0.);
  for(int i=1;i<15;i++){
-  if(i==14)continue;
+  if(i==14||bodies[i].w==0.)continue;
   vec3 o=eye-bodies[i].xyz;
   float r=bodies[i].w;
   vec2 span=hit(o,d,r);
@@ -234,6 +237,7 @@ void main(){
  }
  vec3 col=id<0?skyColor(d):surface(id,eye+d*closest,d,closest);
  for(int i=0;i<15;i++){
+  if(i!=14&&bodies[i].w==0.)continue;
   vec3 v=lights[i]-eye;
   if(i!=0&&i!=13&&i!=10&&i!=14&&dot(d,v)>0.&&length(v)<closest){
    col+=sunLight(d,v,i==3?16.:7.,i==6?vec3(.69,.85,1.):vec3(1.,.61,.29));
@@ -255,7 +259,7 @@ void main(){
  col+=haze;
  // The annuli are intersected in their own inclined planes.
  for(int i=2;i<=7;i++){
-  if(i!=2&&i!=5&&i!=7)continue;
+  if(i!=2&&i!=5&&i!=7||bodies[i].w==0.)continue;
   vec3 c=bodies[i].xyz,N=planes[i];
   float t=dot(c-eye,N)/dot(d,N);
   if(t>0.&&t<closest){
@@ -294,7 +298,7 @@ void main(){
   if(r<.91)closest=b;
   }
  }
- col=cloudBank(eye-bodies[6].xyz,d,closest,col);
+ if(bodies[6].w>0.)col=cloudBank(eye-bodies[6].xyz,d,closest,col);
  col=nursery(eye-bodies[14].xyz,d,closest,col);
  float viewZ=max(.48,-ray.z*closest);
  gl_FragDepth=6400./(6400.-.48)*(1.-.48/viewZ);

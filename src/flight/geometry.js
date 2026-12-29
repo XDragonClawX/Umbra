@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
-import {worlds} from './track.js'
+import {worlds,order} from './track.js'
 export function ringPlanes(){
  return worlds.map(w=>new T.Vector3(0,1,0).addScaledVector(w.side,w.id===2?-.16:.055).addScaledVector(w.forward,w.id===5?-.09:.08).normalize())
 }
@@ -69,11 +69,11 @@ export const sight=440
 // paint(world, instanced) returns the material of a mesh.
 export function populate(scene,paint,planes){
  const rnd=randomSource()
- for(const id of [3,4,7,8,9,12]){
+ for(const id of [3,4,7,8,9,12].filter(id=>order.includes(id))){
   const w=worlds[id],mesh=new T.Mesh(terrain(w),paint?.(w))
   mesh.position.copy(w.center);mesh.userData={near:sight,world:id,rises:true};scene.add(mesh)
  }
- for(const id of [2,5,8,10]){
+ for(const id of [2,5,8,10].filter(id=>order.includes(id))){
   const w=worlds[id],count=id===8?750:1700
   const geometry=id===8?crystal():ball()
   const mesh=new T.InstancedMesh(geometry,paint?.(w,true),count)
