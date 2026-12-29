@@ -16,18 +16,18 @@ try{
  await page.evaluate(()=>{
   document.querySelector('#begin').click()
   document.querySelector('#optimize').checked=false
-  window.ms=100;advance(ms)
+  window.ms=100
  })
  for(let i=0;i<720;i++){
   const [chapter,photo]=await page.evaluate(i=>{
-   if(i)advance(ms+=1250)
+   advance(i ? ms+=1250 : ms)
    const canvas=document.querySelector('canvas')
    if(canvas.style.opacity!=='1')throw Error('Invisible frame')
    return [document.querySelector('#journeyPart').value,canvas.toDataURL('image/jpeg',.95).split(',')[1]]
   },i)
   assert.deepEqual(errors,[])
   assert.equal(+chapter,Math.floor(i*1.25/60))
-  assert.ok(photo.length>1600)
+  assert.ok(photo.length>8000)
   fs.writeFileSync('../flythrough/'+String(i).padStart(4,'0')+'.jpg',Buffer.from(photo,'base64'))
   if(i%48===0)console.log(i*1.25,duration)
  }
