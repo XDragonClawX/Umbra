@@ -978,7 +978,7 @@ function render5(dt,beat){
  const originalZoom=U.zoom.value;U.zoom.value*=settings.mass;
  if(spatial()){
   spatialRenderer??=createFlight(gl,U,mat,draw)
-  spatialRenderer(clock,look,levels[0],program===silver)
+  spatialRenderer(clock,look,levels[0],program===silver,holeLook==='silver')
  }else{placeGiant();drawPhenomena()}
  for(let i=1;i<7;i++){U.src.value=levels[i-1].texture;draw(blur,levels[i])}
  draw(streakPass,glare);U.dt.value=resetExposure?10:dt;resetExposure=false;
@@ -1140,7 +1140,20 @@ $('#blend').onchange=()=>{if(dream)dreamOff();blending(+$('#blend').value);choos
 let spatialRenderer=null
 const look=[0,0,1],spatial=()=>route===JOURNEY&&program.spatial
 let program=programs.beyond,itinerary=program.chapters,stops=itinerary.map(c=>c[0]),shuffle=false;
+let holeLook
+$('#tripLook').replaceChildren(...Array.from($('#holeLook').options,o=>o.cloneNode(true)))
+function setHoleLook(value){
+ holeLook=value==='silver'?'silver':'classic'
+ $('#holeLook').value=$('#tripLook').value=holeLook
+}
+setHoleLook(load('holeLook','classic'))
+$('#holeLook').onchange=$('#tripLook').onchange=e=>{
+ setHoleLook(e.target.value)
+ dirty=true
+ save('holeLook',holeLook)
+}
 function setProgram(id){
+ $('#tripHole').hidden=id!=='voyage'
  shuffle=id==='infinity';
  program=id==='silver'?silver:id==='voyage'?voyage:shuffle?generate(Date.now()):programs[id]||programs.beyond;
  itinerary=program.chapters;stops=itinerary.map(row=>row[0]);times[JOURNEY]=program.duration;
@@ -1238,6 +1251,7 @@ function restore(v,full=false){
  $("#aspect8").value=v.aspect||0;configure(v.settings);$('#idle').checked=v.idle;$('#optimize').checked=v.opt;
  $('#quality').value=tier=U.tier.value=v.tier;size();
  if(U.jets.value!==v.jets)$('#jets').click();
+
  if(v.program)setProgram(v.program)
  $('#quiet').checked=!!v.quiet;U.quietMode.value=Number(!!v.quiet);$('#ambient').checked=v.ambient??true;
  if(route!==v.route)launch(v.route)

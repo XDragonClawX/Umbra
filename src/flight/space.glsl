@@ -183,6 +183,7 @@ vec3 nursery(vec3 o,vec3 d,float depth,vec3 col){
  }
  return col*transmission+total;
 }
+uniform bool silverEnabled;
 //SILVER
 void main(){
  vec3 ray=normalize(vec3((st-.5)*lens,-1.));
@@ -241,9 +242,22 @@ void main(){
  // The local direction to the singularity is derived from the moving observer.
  vec3 v=bodies[0].xyz-eye;float b=dot(v,d);
  if(b>0.&&b<closest){
+  if(silverEnabled){
   float impact=length(cross(v,d))/29.;
   if(impact<7.)col=silverHole(d,v,col);
   if(impact<.965)closest=b;
+  }else{
+  vec3 axis=normalize(v),right=normalize(cross(axis,vec3(0.,1.,0.))),up=cross(right,axis);
+  vec2 q=rot(.23)*vec2(dot(d,right),dot(d,up))*length(v)/29.;
+  float r=length(q),aa=max(.003,length(v)/res.y/29.);
+  vec2 warped=q*(1.-1.16/max(.015,r*r));
+  float disk=length(warped*vec2(.34,3.5));
+  float gas=fb(vec3(warped*6.+3.*sin(2.*PI*seconds/90.),6.*cos(2.*PI*seconds/90.)));
+  float arc=exp(-abs(disk-.79)*3.)*(.25+gas*gas*2.8);
+  vec3 fire=mix(vec3(1.,.29,.047),vec3(1.,.88,.68),gas*gas);
+  col=(col+fire*(arc*1.65+2.*exp(-abs(r-1.)*33.)+.1*exp(-abs(r-1.1)*2.)))*smoothstep(.898-aa,.91+aa,r);
+  if(r<.91)closest=b;
+  }
  }
  col=cloudBank(eye-bodies[6].xyz,d,closest,col);
  col=nursery(eye-bodies[14].xyz,d,closest,col);

@@ -1,5 +1,7 @@
 export function navigation({startJourney,setProgram,explore,dream,studio,wake}){
  const $=s=>document.querySelector(s),home=$('#home')
+ function updateLook(){ $('#homeHole').hidden=$('#selectTrip').value!=='voyage' }
+ $('#selectTrip').onchange=updateLook
  function close(){
   document.body.classList.remove('landing','clean','idle')
   home.hidden=true;wake()
@@ -7,6 +9,7 @@ export function navigation({startJourney,setProgram,explore,dream,studio,wake}){
  function open(){
   wake();document.body.classList.add('landing');home.hidden=false
   $('#selectTrip').value=$('#program').value
+  updateLook()
   home.tabIndex=-1;home.focus({preventScroll:true})
  }
  const logo=$('header section')
