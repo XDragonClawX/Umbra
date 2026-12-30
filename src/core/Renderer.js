@@ -1018,8 +1018,10 @@ function renderSystem(dt){
  if(!solarOpen)return;
  solarSystem.render(levels[0],{time:solarTime,focus:zoom.focus,amount:zoom.amount,sway,tier});
  // The menu keeps its own neutral look, whatever style the scene behind it wears.
- const borrowed=['focus','shutter','pan','lift','colorMix','styles'].map(k=>[U[k],U[k].value]),sun=solarSystem.spots[0];
- U.focus.value=U.shutter.value=U.colorMix.value=0;U.styles.value=plain;
+ const borrowed=['focus','shutter','pan','lift','colorMix','styles','rays','lens5','bloom5'].map(k=>[U[k],U[k].value]),sun=solarSystem.spots[0];
+ U.focus.value=U.shutter.value=U.colorMix.value=U.rays.value=0;U.styles.value=plain;
+ // Beams would repeat the edge of the large sun as rings, streaks would grey the black sky.
+ U.lens5.value*=.25;U.bloom5.value*=.7;
  U.pan.value=Math.max(-1,Math.min(1,sun.x-.5));U.lift.value=Math.max(-1,Math.min(1,.5-sun.y));
  develop5(dt);
  for(const [slot,value] of borrowed)slot.value=value;
