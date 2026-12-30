@@ -19,6 +19,10 @@ try{
  assert.equal(await menu(),true)
  assert.equal(await page.locator('#bodies button').count(),10)
  await page.screenshot({path:'../system.png'})
+ // The row is one stop for the tab key, and every body has room for a finger.
+ assert.equal(await page.locator('#bodies button[tabindex="0"]').count(),1)
+ assert.equal(await page.locator('#bodies button').evaluateAll(all=>all.every(b=>b.offsetWidth>=44&&b.offsetHeight>=44)),true)
+ assert.match(await page.textContent('#hint'),/Himmelskörper/)
  // A click on the sun leads to the black hole, the button leads back.
  await page.mouse.move(...await spot('sun'));await run(1)
  assert.match(await page.locator('#bodies .hot').textContent(),/Schwarzes Loch/)
@@ -35,6 +39,9 @@ try{
  for(let i=0;i<4;i++)await page.keyboard.press('ArrowRight')
  await page.keyboard.press('Enter');await run(40);assert.deepEqual(await now(),['Planetenrand','Aurora Veil'])
  await page.click('header section');await run(32);assert.equal(await menu(),true)
+ // Names can be clicked too, even where another body is close. The hint has done its work by now.
+ await page.click('[data-body=mercury] b');await run(40);assert.deepEqual(await now(),['Freier Weltraum','Solar Prominence'])
+ await page.click('#toSystem');await run(32);assert.equal(await page.locator('#hint').isVisible(),false)
  // The journey still starts from here.
  await page.selectOption('#selectTrip','voyage');await page.click('#begin');await run(3)
  assert.equal(await menu(),false);assert.match(await page.textContent('#stamp'),/06:00/)

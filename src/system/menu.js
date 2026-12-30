@@ -3,25 +3,38 @@ import {createZoom,nearest} from './zoom.js'
 
 // Labels, pointer, wheel, touch and keyboard for the solar system on the start page.
 export function createMenu({spots,visit}){
- const $=s=>document.querySelector(s),home=$('#home'),list=$('#bodies'),caption=$('#heading')
+ const $=s=>document.querySelector(s),home=$('#home'),list=$('#bodies'),caption=$('#heading'),hint=$('#hint')
  const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches
  const sway=[0,0],lean=[0,0],touches=new Map()
  let hovered=null,pinch=0,pressed=null
- const zoom=createZoom(body=>visit(body))
+ // The hint for the first visit goes once somebody has flown to a body. Keyboard users get their own.
+ let flown=false
+ try{flown=localStorage.getItem('umbra9-flown')==='1'}catch{}
+ function advise(keys=false){
+  hint.textContent=keys?'Pfeiltasten wählen, Eingabe fliegt hin':flown?'':matchMedia('(pointer:coarse)').matches?'Himmelskörper antippen, um hinzufliegen':'Himmelskörper anklicken oder heranzoomen'
+  hint.hidden=!hint.textContent
+ }
+ const zoom=createZoom(body=>{flown=true;try{localStorage.setItem('umbra9-flown','1')}catch{};advise();visit(body)})
  const fly=body=>{point(body);zoom.enter(body,calm())}
  const buttons=bodies.map((body,i)=>{
   const b=document.createElement('button'),name=document.createElement('b'),goal=document.createElement('span')
   b.dataset.body=body.key;name.textContent=body.name;goal.textContent=body.goal
-  b.append(name,goal);b.className=i%2?'above':'below'
-  b.onclick=()=>fly(body);b.onfocus=()=>point(body);b.onblur=()=>point(null)
+  b.setAttribute('aria-label',body.name+', '+body.goal);b.tabIndex=i?-1:0
+  b.append(name,goal);b.className=i%2&&body.key!=='galaxy'?'above':'below'
+  b.onclick=()=>fly(body);b.onblur=()=>{point(null);advise()}
+  // One stop for the tab key, the arrows walk along the row from there.
+  b.onfocus=()=>{point(body);advise(b.matches(':focus-visible'));buttons.forEach(o=>o.tabIndex=o===b?0:-1)}
   list.append(b);return b
  })
+ advise()
  function point(body){
   if(hovered===body)return
   hovered=body;buttons.forEach((b,i)=>b.classList.toggle('hot',bodies[i]===body))
   home.style.cursor=body?'pointer':''
  }
  const own=e=>!e.target.closest('.hero,.launch,.utilities')
+ // Names can be pointed at like the bodies themselves.
+ const named=e=>bodies[buttons.indexOf(e.target.closest('#bodies button'))]
  const at=e=>{const r=$('canvas').getBoundingClientRect();return nearest(spots,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r.width/r.height)}
  // Fingers need more room than a mouse.
  const reach=e=>(e.pointerType==='touch'?30:16)/innerWidth
@@ -43,12 +56,13 @@ export function createMenu({spots,visit}){
   }
   if(zoom.mode!=='rest')return
   const near=own(e)&&at(e)
-  point(near&&near.gap<reach(e)?near.body:null)
+  point(named(e)||(near&&near.gap<reach(e)?near.body:null))
  })
  const release=e=>{
   const tap=pressed&&touches.has(e.pointerId)&&e.type==='pointerup'&&Math.hypot(e.clientX-pressed.x,e.clientY-pressed.y)<9
   touches.delete(e.pointerId);if(!touches.size)pressed=null
-  if(!tap||e.button)return
+  // The click on a name does the rest itself.
+  if(!tap||e.button||named(e))return
   const near=at(e)
   if(near&&near.gap<reach(e)&&zoom.mode!=='enter')fly(near.body)
  }
@@ -68,7 +82,7 @@ export function createMenu({spots,visit}){
    if(!step||e.target.closest('select'))return
    e.preventDefault()
    const now=buttons.indexOf(document.activeElement)
-   buttons[now<0?step>0?0:buttons.length-1:(now+step+buttons.length)%buttons.length].focus()
+   buttons[now<0?step>0?0:buttons.length-1:(now+step+buttons.length)%buttons.length].focus({preventScroll:true})
   },
   update(dt,width,height){
    zoom.update(dt)
@@ -81,10 +95,10 @@ export function createMenu({spots,visit}){
    spots.forEach((s,i)=>{
     const b=buttons[i],r=s.radius*width
     b.style.transform=`translate(${(s.x*width).toFixed(1)}px,${(s.y*height).toFixed(1)}px)`
-    // Names stay inside the picture where a body is cut by its edge.
-    const edge=s.body.distance?30:54,x=s.x*width
+    // Names stay inside the picture where a body is cut by its edge. The Milky Way has no edge, so its name stands inside.
+    const edge=s.body.distance?40:60,x=s.x*width,low=s.body.key==='galaxy'?-7:Math.min(r,height-140-s.y*height)
     b.style.setProperty('--in',(Math.max(edge,Math.min(width-edge,x))-x).toFixed(1)+'px')
-    b.style.setProperty('--low',Math.min(r,height-135-s.y*height).toFixed(1)+'px')
+    b.style.setProperty('--low',low.toFixed(1)+'px')
     b.style.setProperty('--r',Math.min(r,width).toFixed(1)+'px')
    })
   }

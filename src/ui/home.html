@@ -1,5 +1,5 @@
 <main id="home" hidden>
-<div class="hero"><h1>UMBRA</h1><p>Beyond Infinity</p></div>
+<div class="hero"><h1>UMBRA</h1><p>Beyond Infinity</p><div id="hint"></div></div>
 <nav id="bodies" aria-label="Sonnensystem"></nav>
 <div id="heading" aria-live="polite"></div>
 <div class="launch">
@@ -7,5 +7,10 @@
 <label id="homeHole">Schwarzes Loch<select id="holeLook" aria-label="Grafik des Schwarzen Lochs"><option value="classic">Klassisch</option><option value="silver">Silver Horizon</option></select></label>
 <button id="begin"><svg viewBox="0 0 16 16"><path d="M3 1L15 8L3 15Z"/></svg>Reise beginnen</button>
 </div>
-<div class="utilities"><button id="discover">Erkunden</button><button id="rest">Dream</button><button id="design">Studio</button><i></i><button id="listen">Ton aus</button><select id="detail" aria-label="Grafik"><option value="0">Performance</option><option value="1">Ultra</option><option value="2">Cinematic</option></select><button id="screen">Vollbild</button></div>
+<div class="utilities">
+<button id="discover" title="Szenen und Phänomene frei kombinieren">Erkunden</button><button id="rest" title="Ruhige Fahrt, die Szenen und Phänomene von selbst wechselt">Dream</button><button id="design" title="Reisen und Einstellungen">Studio</button><i></i>
+<button id="listen" aria-label="Ton" aria-pressed="false" title="Ton einschalten (M)"><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z"/><path class="off" d="M16 9L22 15M22 9L16 15"/><path class="on" d="M16 8.5Q19 12 16 15.5M18.5 5.5Q24 12 18.5 18.5"/></svg><span>Ton aus</span></button>
+<label id="homeDetail"><span>Grafik</span><select id="detail" aria-label="Grafik"><option value="0">Performance</option><option value="1">Ultra</option><option value="2">Cinematic</option></select></label>
+<button id="screen" aria-label="Vollbild" aria-pressed="false" title="Vollbild"><svg viewBox="0 0 24 24"><path class="off" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/><path class="on" d="M9 3V9H3M21 9H15V3M15 21V15H21M3 15H9V21"/></svg><span>Vollbild</span></button>
+</div>
 </main>

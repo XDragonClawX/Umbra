@@ -950,7 +950,8 @@ $('#mix').onchange=()=>{
  setGain();soundState();syncSound();
 };
 function soundState(){
- $('#listen').textContent=audible?'Ton an':'Ton aus';
+ const listen=$('#listen');listen.querySelector('span').textContent=audible?'Ton an':'Ton aus';
+ listen.setAttribute('aria-pressed',String(audible));listen.title=audible?'Ton ausschalten (M)':'Ton einschalten (M)';
  if(audible)ambience.enable();else ambience.mute();
  soundButton.classList.toggle('active',audible);
  soundButton.setAttribute('aria-pressed',String(audible));
