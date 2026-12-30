@@ -1,4 +1,5 @@
 import {createSystem} from '../system/System.js';
+import {createStrip} from '../system/strip.js'
 import {createMenu} from '../system/menu.js';
 import {bodies} from '../system/bodies.js';
 import dissolveShader from '../system/dissolve.glsl';
@@ -990,6 +991,7 @@ size();onresize=size;
 document.addEventListener('visibilitychange',()=>last=0);
 // The solar system is the main menu. While it is open, the scene behind it rests.
 const solarSystem=createSystem(gl,U,mat,draw),solarMenu=createMenu({spots:solarSystem.spots,visit});
+const strip=createStrip(visit);
 let solarOpen=false,solarTime=40,shown=false;
 // The last picture stays on top and dissolves into the next one.
 U.left={value:null};U.leaving={value:new T.Vector3(0,1,0)};
@@ -1043,7 +1045,8 @@ function closeSystem(growing=false){
 }
 // Arrive at a body: its scene takes over from the start, seen by a free camera.
 function visit(body){
- menuClose(true);
+ if(!solarOpen)keepPicture(true);
+ menuState(false);menuClose(true);
  if(dream)dreamOff();cycle(false);
  launch(FREE);entry=null;
  pickWorld(body.world,false);pickFx(body.sky);
@@ -1058,6 +1061,7 @@ function frame(now){
   ambience.update(audible&&$('#ambient').checked,level,still,silent,solarTime,.4,0);
   renderSystem(dt);return
  }
+ strip.mark(route===JOURNEY||dream?-1:selectedWorld,selectedFx);
  if(!document.hidden){if(sceneFade<1&&!dream&&route!==JOURNEY)dirty=true;tick5(dt);updateArt(dt);}if(document.hidden||(!playing&&!dirty))return;
  if(playing)U.time.value+=dt*speed*settings.dilation;
  if(flight){
@@ -1500,7 +1504,7 @@ $('#movie').onclick=async()=>{
 let selectedWorld=1,sceneFade=1,sceneFrom=worldWeights.slice(),activeWorld=-1;
 function worldMenu(i){
  if(activeWorld===i)return;
- document.documentElement.style.setProperty("--accent",[4,5,8,11,12,14].includes(i)?"#95dfed":"#ffce94");activeWorld=i;mark('#worldCards',shownWorlds.indexOf(i));
+ activeWorld=i;mark('#worldCards',shownWorlds.indexOf(i));
  $('#worldNow').textContent=worldLabels[i];
  $('#worldButton').title=worldNames[i]+' · Szenen (W)';
 }
