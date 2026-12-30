@@ -98,6 +98,45 @@ vec3 burning(vec2 p,float r,float px,vec3 behind){
  return mix(behind+glow,c,edge);
 }
 #endif
+#if EVENT==5
+#if defined(COARSE)||defined(WEB_PASS)
+// The gas between the galaxies: its light in rgb, in a how many galaxies it holds. It is soft and
+// costly, so it is worked out ahead at half resolution, with WEB_PASS.
+vec4 webGas(vec2 p){
+ // The largest structure there is. Threads run where two folded sheets of gas cross.
+ vec3 ray=normalize(vec3(p,1.05)),sum=vec3(0.);
+ ray.xz=rot(.25*sin(yaw)+.05*sin(time*.02))*ray.xz;
+ int steps=tier==0?22:tier==1?32:44;
+ float bright=0.;
+ for(int i=0;i<44;i++){
+  if(i>=steps)break;
+  float s=(float(i)+.5)/float(steps),far=1.2+8.*s;
+  vec3 v=ASKEW*(ray*far+vec3(3.,7.,time*.030));
+  vec3 w=v+.45*(vec3(n(v*.8),n(v*.8+17.),n(v*.8+41.))-.5),z=ASKEW*w;
+  float a=.66*n(w*1.05),b=.66*n(z*1.05+31.);
+  // Most of space is empty: far from both sheets the finer layers cannot bring a thread back.
+  if(abs(a-.33)+.85*abs(b-.33)>.34)continue;
+  a+=.24*n(z*2.3+5.)+.10*n(w*5.3+9.);b+=.24*n(w*2.3+57.)+.10*n(z*5.3+71.);
+  float gap=abs(a-.5)+.85*abs(b-.5);
+  float thread=exp(-gap*70.),gas=exp(-gap*15.),crowd=smoothstep(.50,.72,n(w*.7+80.));
+  float node=pow(thread,1.5)*crowd;
+  vec3 tint=mix(vec3(.95,.36,.10),vec3(.42,.36,.78),smoothstep(.45,.66,n(w*.55+13.)));
+  float fade=exp(-far*.17)*smoothstep(1.2,2.4,far)*30./float(steps);
+  sum+=fade*(tint*(.010*gas*gas+.40*thread*(.38+1.0*crowd))+vec3(2.6,1.45,.62)*node*.42);
+  bright+=fade*(gas*.10+thread*.5);
+ }
+ return vec4(sum,bright);
+}
+#endif
+#ifdef COARSE
+vec4 webAt(vec2 p){return webGas(p);}
+#elif !defined(WEB_PASS)
+//RESAMPLE
+uniform sampler2D webFrame;
+vec4 webAt(vec2 p){return resample(webFrame,st);}
+#endif
+#endif
+#ifndef WEB_PASS
 vec3 event9(vec2 p,vec3 sky,float t,float px){
  float d=length(p),cycle=mod(t,60.);
 #if EVENT==0
@@ -295,28 +334,7 @@ vec3 event9(vec2 p,vec3 sky,float t,float px){
  c+=vec3(.95,.93,1.)*burst*(.0009/(d*d+.00022)*exp(-6.*d)+.10*exp(-9.*d));
  return c;
 #elif EVENT==5
- // The largest structure there is. Threads run where two folded sheets of gas cross.
- vec3 ray=normalize(vec3(p,1.05)),sum=vec3(0.);
- ray.xz=rot(.25*sin(yaw)+.05*sin(time*.02))*ray.xz;
- int steps=tier==0?18:tier==1?26:34;float jitter=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));
- float bright=0.;
- for(int i=0;i<44;i++){
-  if(i>=steps)break;
-  float s=(float(i)+.3+.4*jitter)/float(steps),far=1.2+8.*s;
-  vec3 v=ASKEW*(ray*far+vec3(3.,7.,time*.030));
-  vec3 w=v+.45*(vec3(n(v*.8),n(v*.8+17.),n(v*.8+41.))-.5),z=ASKEW*w;
-  float a=.66*n(w*1.05),b=.66*n(z*1.05+31.);
-  // Most of space is empty: far from both sheets the finer layers cannot bring a thread back.
-  if(abs(a-.33)+.85*abs(b-.33)>.34)continue;
-  a+=.24*n(z*2.3+5.)+.10*n(w*5.3+9.);b+=.24*n(w*2.3+57.)+.10*n(z*5.3+71.);
-  float gap=abs(a-.5)+.85*abs(b-.5);
-  float thread=exp(-gap*70.),gas=exp(-gap*15.),crowd=smoothstep(.50,.72,n(w*.7+80.));
-  float node=pow(thread,1.5)*crowd;
-  vec3 tint=mix(vec3(.95,.36,.10),vec3(.42,.36,.78),smoothstep(.45,.66,n(w*.55+13.)));
-  float fade=exp(-far*.17)*smoothstep(1.2,2.4,far)*30./float(steps);
-  sum+=fade*(tint*(.010*gas*gas+.40*thread*(.38+1.0*crowd))+vec3(2.6,1.45,.62)*node*.42);
-  bright+=fade*(gas*.10+thread*.5);
- }
+ vec4 web=webAt(p);vec3 sum=web.rgb;float bright=web.a;
  vec2 q=p*1.15+.02*time*vec2(.05,0.);float pixel=1.15/res.y;
  // Every thread is made of galaxies.
  vec3 swarm=starfield(q,60.,.30*sat(bright),.9,pixel)+starfield(rot(.7)*q+3.,150.,.55*sat(bright),.45,pixel);
@@ -363,6 +381,7 @@ vec3 event9(vec2 p,vec3 sky,float t,float px){
  return c;
 #endif
 }
+#endif
 void main(){
  vec2 uv=(st-.5)*res/res.y;float size=clamp(zoom,.56,1.44);
  vec2 p=(uv-vec2(.07*sin(yaw)+pan,.166*(1.-worlds[0])+.04*(tilt-.3)))/size;
@@ -370,8 +389,12 @@ void main(){
   float leave=smoothstep(109.,129.,eclipseTrack);
   p=mix(p,(uv-giantView.zw)/size,leave)/(1.-.89*leave);size*=1.-.89*leave;
  }
+#ifdef WEB_PASS
+ gl_FragColor=min(webGas(p),26.);
+#else
  vec3 c=max(event9(p,space(uv),ages[EVENT],1./(res.y*size)),vec3(0.));
  // Faint light sinks towards black, as in the solar system.
  float l=dot(c,vec3(.3,.6,.1));
  gl_FragColor=vec4(min(c*l/(l+.0015),26.),share);
+#endif
 }

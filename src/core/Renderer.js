@@ -96,15 +96,17 @@ import giantSource from '../worlds/giant.glsl';
 import iceSource from '../worlds/ice.glsl';
 import cloudSource from '../worlds/clouds.glsl';
 const [,cloudBake,cloudShared,cloudMarch,cloudGather,cloudScene]=cloudSource.split(/\/\/(?:BAKE|SHARED|PASS|GATHER|SCENE)\r?\n/);
-const frag=lensSource.replace('//CLOUDS',cloudShared);
+const frag=lensSource.replace('//CLOUDS',cloudShared).replace('//RESAMPLE',resampleSource);
 import groundSource from '../worlds/ground.glsl';
 import scapeSource from '../worlds/scape.glsl';
 import lightSource from '../shaders/light.glsl';
 import spaceSource from '../shaders/space.glsl';
+import resampleSource from '../shaders/resample.glsl';
+import dustSource from '../worlds/dust.glsl';
 // All pixels of a column look over the same stretch of ground. Its profile is worked out once per
 // column, as the steepest line of sight up to each depth, instead of marching every pixel.
 const profiled=levels[0].texture.type===T.HalfFloatType;
-const scene9=worldSource.replace("//FRONTIERS",frontiers).replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//LIGHT',lightSource).replace('//GROUND',groundSource).replace('//SCAPE',scapeSource).replace('//CLOUDS',cloudShared+cloudScene);
+const scene9=worldSource.replace("//FRONTIERS",frontiers).replace('//TONE',toneSource).replace('//GIANT',giantSource).replace('//LIGHT',lightSource).replace('//GROUND',groundSource).replace('//SCAPE',scapeSource).replace('//CLOUDS',cloudShared+cloudScene).replace('//DUST',dustSource).replace('//RESAMPLE',resampleSource);
 const landscape=mat((profiled?'':'#define COARSE\n')+'#define SCAPE 0\n'+scene9),coarse=profiled?'#define SKYLINE\n':'#define COARSE\n';
 // Worlds built from the displacement maps: those on a height field, and the storm on Neptune.
 const grounds=[3,4,7,8,9,10,12],scapes={};
@@ -1680,6 +1682,9 @@ function particles7(motes){
 const filaments=particles7(false),motes7=particles7(true);
 function drawPhenomena(){
  placeClouds();
+ // The dust comes first, because it decides where the sky behind it is needed in full.
+ const open=U.portal.value.x>.0004||U.portal.value.y>.0005;
+ if(profiled&&(worldWeights[14]>.0001||open&&nextWorld[activeWorld]===14))drawSoft(dustPass,dustFrame);
  const mix=U.skyMix.value,event=U.eventSky.value,hole=fx[0]+fx[2]+fx[7],flare=fx[7]*U.tide.value.w;
  // The sun of the ice giant stands where the black hole would be.
  // Original belongs to the giant's sun during a paired fade, not to the distant lens.
@@ -1689,8 +1694,17 @@ function drawPhenomena(){
   const calm=[U.matter.value,U.crown.value,U.rays.value];
   U.matter.value*=1+.55*flare;U.crown.value*=1+.9*flare;U.rays.value*=1+1.6*flare;
   if(tier>0)stir(U.time.value);
+  const dusty=layered&&worldWeights[14]>.9999;
+  U.veiled.value=dusty?1:0;
   if(layered)draw(fogPass,fogLayers);
-  draw(lens,levels[0]);
+  if(dusty){
+   const {x,y}=U.res.value;behindDust.setSize(Math.ceil(x*.3),Math.ceil(y*.3));
+   U.res.value.set(behindDust.width,behindDust.height);U.veiled.value=2;
+   // A target must not be bound as a texture while it is drawn into.
+   U.behindDust.value=null;draw(lens,behindDust);U.behindDust.value=behindDust.texture;
+   U.res.value.set(x,y);U.veiled.value=1
+  }
+  lens.uniformsNeedUpdate=true;draw(lens,levels[0]);U.veiled.value=0;
   [U.matter.value,U.crown.value,U.rays.value]=calm;
   if(U.mode.value<3){drawBelt();if(flight&&route===0&&worldWeights[0]>.9999&&fx[0]>.999){transit(clock);nearField(clock)}}
  }else{gl.setRenderTarget(levels[0]);gl.clear()}
@@ -1725,8 +1739,27 @@ const nextWorld=[2,0,5,0,0,14,0,0,0,0,0,0,0,0,1];
 U.eclipseTrack={value:-1};U.cosmos={value:fx.subarray(12)};U.ages={value:eventAge.subarray(12)};
 // One program per phenomenon, so each is built and drawn only when it is on screen.
 U.share={value:1};
-const cosmos=Array.from({length:8},(_,i)=>Object.assign(mat((profiled?'':'#define COARSE\n')+'#define EVENT '+i+'\n'+cosmosSource.replace('//SPACE',spaceSource).replace('//LIGHT',lightSource)),{transparent:true,blending:T.NormalBlending,depthTest:false,depthWrite:false}));
+const cosmosFull=cosmosSource.replace('//SPACE',spaceSource).replace('//LIGHT',lightSource).replace('//RESAMPLE',resampleSource);
+const cosmos=Array.from({length:8},(_,i)=>Object.assign(mat((profiled?'':'#define COARSE\n')+'#define EVENT '+i+'\n'+cosmosFull),{transparent:true,blending:T.NormalBlending,depthTest:false,depthWrite:false}));
+// The gas of the Cosmic Web and the dust of the Stellar Nursery are soft volumes. Like the fog around
+// the hole they render at half resolution, while the stars and galaxies in them stay sharp.
+const softFrame=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:levels[0].texture.type});
+const webFrame=softFrame(),dustFrame=softFrame(),behindDust=softFrame();
+Object.assign(U,{webFrame:{value:webFrame.texture},dustFrame:{value:dustFrame.texture},behindDust:{value:behindDust.texture},veiled:{value:0}});
+const webPass=mat('#define WEB_PASS\n#define EVENT 5\n'+cosmosFull);
+const dustPass=mat(`varying vec2 st;
+uniform vec2 res;uniform float time,yaw,pan,tilt,voyageHeight;uniform highp sampler3D turbulence;uniform sampler2D noise;uniform int tier;
+#define soft n
+`+spaceSource+dustSource+`void main(){
+ vec2 p=(st-.5)*res/res.y;p.x+=.12*sin(yaw)+pan;p.y+=voyageHeight+.08*(tilt-.25);
+ gl_FragColor=min(dustCloud(p),26.);
+}`);
+function drawSoft(pass,frame){
+ const {x,y}=U.res.value,k=Math.min(.5,Math.sqrt(2100000/(x*y))),clear=gl.autoClear;
+ frame.setSize(Math.ceil(x*k),Math.ceil(y*k));gl.autoClear=true;draw(pass,frame);gl.autoClear=clear
+}
 function drawCosmos(target,covered){
+ if(profiled&&U.cosmos.value[5]>1e-4)drawSoft(webPass,webFrame);
  const track=U.eclipseTrack.value,weight=Array.from(U.cosmos.value,w=>w/Math.max(1e-5,1-covered));
  // The occulting body stays opaque, even while the two solar programs overlap.
  if(track>=0&&track<20){const all=weight.reduce((a,w)=>a+w,0);weight.fill(0);weight[6]=all}
@@ -1962,7 +1995,7 @@ const {close:menuClose}=navigation({setProgram,startJourney,openSystem,closeSyst
 
 // Compile the next full-screen passes during idle time without changing the displayed frame.
 if('requestIdleCallback' in window){
- const queue=[...layered?[fogPass]:[],lens,...reliefs.materials,landscape,...shownWorlds.flatMap(id=>[scapes[id],sightLines[id]]).filter(Boolean),...cosmos,...hiddenWorlds.includes(6)?[]:[cloudPass,cloudJoin],events,wormhole,comet,solarSystem.material]
+ const queue=[...layered?[fogPass]:[],lens,...reliefs.materials,landscape,...shownWorlds.flatMap(id=>[scapes[id],sightLines[id]]).filter(Boolean),...profiled?[dustPass,webPass]:[],...cosmos,...hiddenWorlds.includes(6)?[]:[cloudPass,cloudJoin],events,wormhole,comet,solarSystem.material]
  const queued=queue.length
  const warm=async()=>{
   if(document.hidden||gl.getContext().isContextLost())return

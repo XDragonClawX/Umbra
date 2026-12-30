@@ -99,7 +99,7 @@ Acht Displacement Maps (`src/worlds/relief.glsl`) entstehen beim Laden auf der G
 
 `src/shaders/light.glsl` enthält das gemeinsame Lichtmodell: GGX für Glanz, Burley für matte Flächen und das Umgebungslicht des Himmels. Die stärkste Lichtquelle am Himmel beleuchtet auch den Boden.
 
-`src/shaders/space.glsl` enthält die Bausteine des Sonnensystems, die Menü, Phänomene und Himmel gemeinsam nutzen: Rauschen, Sterne, Milchstraße, Sonnenoberfläche und kreisenden Staub. Die Phänomene aus `cosmos.glsl` haben je ein eigenes Programm und werden nur gezeichnet, wenn sie zu sehen sind.
+`src/shaders/space.glsl` enthält die Bausteine des Sonnensystems, die Menü, Phänomene und Himmel gemeinsam nutzen: Rauschen, Sterne, Milchstraße, Sonnenoberfläche und kreisenden Staub. Die Phänomene aus `cosmos.glsl` haben je ein eigenes Programm und werden nur gezeichnet, wenn sie zu sehen sind. Der Staub der Stellar Nursery (`src/worlds/dust.glsl`) und das Gas des Cosmic Web werden vorab in halber Auflösung berechnet und mit `src/shaders/resample.glsl` scharf vergrößert. Hinter dichtem Staub genügt vom Schwarzen Loch eine gröbere Fassung.
 
 ## Prüfen
 
