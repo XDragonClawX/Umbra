@@ -100,6 +100,7 @@ const frag=lensSource.replace('//CLOUDS',cloudShared);
 import groundSource from '../worlds/ground.glsl';
 import scapeSource from '../worlds/scape.glsl';
 import lightSource from '../shaders/light.glsl';
+import spaceSource from '../shaders/space.glsl';
 // All pixels of a column look over the same stretch of ground. Its profile is worked out once per
 // column, as the steepest line of sight up to each depth, instead of marching every pixel.
 const profiled=levels[0].texture.type===T.HalfFloatType;
@@ -1114,7 +1115,9 @@ function render5(dt,beat){
   spatialRenderer??=createFlight(gl,U,mat,draw)
   spatialRenderer(clock,look,levels[0],program===silver,holeLook==='silver')
  }else{placeGiant();drawPhenomena()}
- develop5(dt);U.zoom.value=originalZoom;shown=true
+ // Beams would repeat the edge of a large sun as rings.
+ const beams=U.rays.value;U.rays.value*=1-.92*Math.min(1,fx[15]+fx[18]);
+ develop5(dt);U.rays.value=beams;U.zoom.value=originalZoom;shown=true
 }
 // From the light in the first buffer to the finished picture.
 function develop5(dt){
@@ -1635,7 +1638,7 @@ for(const row of [
  ['cloudMass','Wolkendichte',0,3,1],['groundLight','Bodenlicht',0,3,1],
  ['dustCount','Partikel',0,18000,7500,250],['skyHeight','Galaxienhöhe',-.12,.19,0]
 ])slider('fxLab',...row);
-const events=mat(eventSource),tidalStar=mat(starSource.replace('//ORBIT',orbitSource));
+const events=mat(eventSource.replace('//SPACE',spaceSource)),tidalStar=mat(starSource.replace('//ORBIT',orbitSource));
 const quasar=mat(quasarSource),comet=mat(cometSource);
 // Over the rings the comet passes in front, everywhere else it belongs to the sky.
 const cometFront=mat('#define FRONT\n'+toneSource+cometSource);
@@ -1694,7 +1697,7 @@ function drawPhenomena(){
  if(fx[0]>.99999)return;
  gl.autoClear=false;
  if(mix>.00001&&event<.99999)draw(galaxy,levels[0]);
- if(U.cosmos.value.some(v=>v>.00001))draw(cosmos,levels[0]);
+ if(U.cosmos.value.some(v=>v>.00001)){reliefs.shape(tier);drawCosmos(levels[0],event)}
  if(event>.00001)draw(events,levels[0]);
  if(fx[10]>.00001)draw(quasar,levels[0]);
  if(fx[11]>.00001)draw(comet,levels[0]);
@@ -1720,8 +1723,18 @@ const eventAge=new Float32Array(phenomenonNames.length),cycles={nova:70,eater:80
 // Where the Wormhole leads. The five worlds from Deep Space on form a closed round.
 const nextWorld=[2,0,5,0,0,14,0,0,0,0,0,0,0,0,1];
 U.eclipseTrack={value:-1};U.cosmos={value:fx.subarray(12)};U.ages={value:eventAge.subarray(12)};
-const cosmos=mat(cosmosSource);
-cosmos.transparent=true;cosmos.blending=T.NormalBlending;cosmos.depthTest=cosmos.depthWrite=false;
+// One program per phenomenon, so each is built and drawn only when it is on screen.
+U.share={value:1};
+const cosmos=Array.from({length:8},(_,i)=>Object.assign(mat((profiled?'':'#define COARSE\n')+'#define EVENT '+i+'\n'+cosmosSource.replace('//SPACE',spaceSource).replace('//LIGHT',lightSource)),{transparent:true,blending:T.NormalBlending,depthTest:false,depthWrite:false}));
+function drawCosmos(target,covered){
+ const track=U.eclipseTrack.value,weight=Array.from(U.cosmos.value,w=>w/Math.max(1e-5,1-covered));
+ // The occulting body stays opaque, even while the two solar programs overlap.
+ if(track>=0&&track<20){const all=weight.reduce((a,w)=>a+w,0);weight.fill(0);weight[6]=all}
+ // Drawn one over the other, each picture keeps exactly its share.
+ let left=1;const list=[];
+ for(let i=7;i>=0;i--)if(weight[i]>1e-4){list.unshift([i,Math.min(1,weight[i]/Math.max(1e-5,left))]);left-=weight[i]}
+ for(const [i,share] of list){U.share.value=share;cosmos[i].uniformsNeedUpdate=true;draw(cosmos[i],target)}
+}
 let starView=0,quasarTurn=0,quasarLift=0,lastYaw=0,lastTilt=.2,passed=0;
 const passages=t=>Math.max(0,Math.floor((t-crossingAt)/cycles.portal)+1);
 function beyond(world,times){for(let i=0;i<times%5;i++)world=nextWorld[world];return world}
@@ -1949,7 +1962,7 @@ const {close:menuClose}=navigation({setProgram,startJourney,openSystem,closeSyst
 
 // Compile the next full-screen passes during idle time without changing the displayed frame.
 if('requestIdleCallback' in window){
- const queue=[...layered?[fogPass]:[],lens,...reliefs.materials,landscape,...shownWorlds.flatMap(id=>[scapes[id],sightLines[id]]).filter(Boolean),cosmos,...hiddenWorlds.includes(6)?[]:[cloudPass,cloudJoin],events,wormhole,comet,solarSystem.material]
+ const queue=[...layered?[fogPass]:[],lens,...reliefs.materials,landscape,...shownWorlds.flatMap(id=>[scapes[id],sightLines[id]]).filter(Boolean),...cosmos,...hiddenWorlds.includes(6)?[]:[cloudPass,cloudJoin],events,wormhole,comet,solarSystem.material]
  const queued=queue.length
  const warm=async()=>{
   if(document.hidden||gl.getContext().isContextLost())return

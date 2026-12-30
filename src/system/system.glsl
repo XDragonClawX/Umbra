@@ -11,84 +11,17 @@ uniform sampler2D noise;
 uniform highp sampler3D turbulence;
 uniform int tier;
 //PLACES
+//SPACE
 const float RINGS=1.21,PI=3.14159265,NEAR=.2,FAR=900.;
-float sat(float x){return clamp(x,0.,1.);}
-float sq(float x){return x*x;}
-mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
-// Straight steps between the texels would show as corners in threads and flames.
-float n(vec3 p){vec3 q=p-.5,f=fract(q);return textureLod(turbulence,(floor(q)+.5+f*f*(3.-2.*f))/96.,0.).r;}
-// Octaves finer than a pixel w wide fade into their mean.
-float fb(vec3 p,float w){
- float g=0.,a=.52;
- for(int j=0;j<6;j++){
-  if(w>1.2)return g+a*.98*.5;
-  g+=a*mix(n(p),.5,smoothstep(.4,1.2,w));p=p.yzx*2.08+13.71;w*=2.08;a*=.5;
- }
- return g;
-}
-// Bright ridge wherever slow noise crosses its middle: threads of gas and fire.
-float ridge(vec3 p){return 1.-min(1.,abs(n(p)-.5)*3.2);}
-vec4 dice(ivec2 c){
- return vec4(texelFetch(noise,c&511,0).r,texelFetch(noise,(c+ivec2(71,193))&511,0).r,texelFetch(noise,(c.yx+ivec2(311,37))&511,0).r,texelFetch(noise,(c.yx+ivec2(17,401))&511,0).r);
-}
 //LIGHT
-// One star per cell at most. Points stay round and sharp at any focal length.
-vec3 starfield(vec2 q,float cells,float chance,float bright,float pixel){
- vec2 g=q*cells,c=floor(g);vec4 h=dice(ivec2(c)+int(cells)*7);
- if(h.x>chance)return vec3(0.);
- vec2 at=c+.2+.6*h.yz;
- float power=pow(h.w,7.),size=max(.75,.55+1.5*power)*pixel*cells,d=length(g-at)/size;
- vec3 tint=mix(vec3(1.,.80,.60),vec3(.72,.84,1.),fract(h.y*7.3+h.z*3.1));
- return tint*bright*(.16+4.*power)*(exp(-1.6*d*d)+.035*power*exp(-.55*d));
-}
 // Direction in half widths of the resting picture, measured from its middle.
 vec2 chart(vec3 d){
  const vec3 F=vec3(0.,-.2153,-.9766),Y=vec3(0.,.9766,-.2153);
  return vec2(atan(d.x,dot(d,F)),asin(clamp(dot(d,Y),-1.,1.)))/SPREAD;
 }
-// Black sky with crisp stars. The Milky Way rises towards the upper right.
-vec3 heavens(vec3 d){
- vec2 q=chart(d);float pixel=sysLens.x/(res.x*SPREAD);
- const vec2 along=vec2(.940,.341),across=vec2(-.341,.940);
- vec2 m=q-sysBand;float u=dot(m,along),v=dot(m,across);
- v+=.10*(n(vec3(u*2.6,4.,9.))-.5);
- float broad=fb(vec3(u*4.2,v*7.,2.),pixel*7.),fine=fb(vec3(u*11.+broad*2.5,v*17.,7.),pixel*17.);
- float wide=.078+.05*n(vec3(u*3.1,1.,2.)),reach=smoothstep(-.85,-.05,u);
- float band=exp(-sq(v/wide))*reach,halo=exp(-sq(v/(2.1*wide)))*reach;
- // A dark lane splits the band, smaller ones fray from it.
- float middle=v-.10*(n(vec3(u*4.5,3.,17.))-.5)-.012,torn=fb(vec3(u*13.,v*21.,41.),pixel*21.);
- float dark=sat(smoothstep(.070,.018,abs(middle)+.26*(torn-.46))+.85*smoothstep(.50,.62,fb(vec3(u*8.+2.*torn,v*13.+broad*3.,11.),pixel*13.)));
- float cloud=smoothstep(.40,.66,.34*broad+.66*fine);
- vec3 gas=mix(mix(vec3(.010,.013,.034),vec3(.40,.38,.52),cloud*cloud),mix(vec3(.016,.007,.0025),vec3(.22,.115,.055),cloud*cloud),smoothstep(.48,.66,n(vec3(q*6.+3.,5.))+.16*dark));
- vec3 c=vec3(.0004,.0005,.0009);
- c+=gas*(.035*halo+.74*band*(.04+cloud))*(1.-.95*dark);
- c+=vec3(.050,.019,.0055)*dark*band*smoothstep(.40,.72,torn);
- // Knots of young stars light up the gas around them.
- float knot=pow(sat(n(vec3(u*10.,v*10.,21.))*1.3-.22),6.)*band;
- c+=mix(vec3(1.,.55,.28),vec3(.62,.70,1.),smoothstep(-.2,.4,u))*knot*(.3+1.7*fine)*(1.-.8*dark)*.9;
- float crowd=band*(1.-.85*dark);
- c+=starfield(q,24.,.10,.55,pixel)+starfield(q+3.7,70.,.055+.05*band,.17,pixel);
- c+=starfield(q*rot(.7)+1.3,170.,.055+.40*crowd,.070+.040*crowd,pixel);
- if(tier>0)c+=starfield(q*rot(1.9)+5.1,360.,.62*crowd,.050*crowd,pixel);
- return c;
-}
 vec2 meet(vec3 o,vec3 d,float r){
  float b=dot(-o,d);vec3 h=o+d*b;float k=r*r-dot(h,h);
  return k<0.?vec2(1e6,-1.):b+vec2(-1.,1.)*sqrt(k);
-}
-// Seething surface: glowing filaments around dark, burnt patches.
-vec3 photosphere(vec3 N,float mu,float pixel){
- vec3 q=N;q.xz=rot(.006*sysTime)*q.xz;
- float slow=fb(q*4.+vec3(0.,.025*sysTime,0.),pixel*4.);
- vec3 w=q*21.+5.*vec3(slow,n(q*9.+17.),n(q*9.+41.))+2.*vec3(n(q*23.),n(q*23.+31.),n(q*23.+67.));
- float cells=fb(w+vec3(.05*sysTime),pixel*26.);
- float vein=ridge(w*.85+vec3(0.,-.04*sysTime,3.)),hair=ridge(w*2.1+vec3(.05*sysTime,9.,0.));
- float heat=sat(1.15*cells+.34*vein*vein*vein+.26*hair*hair*hair+.75*slow-.86);
- vec3 c=mix(vec3(.045,.0016,.0001),vec3(.80,.055,.0008),smoothstep(.04,.34,heat));
- c=mix(c,vec3(2.4,.33,.010),smoothstep(.28,.58,heat));
- c=mix(c,vec3(4.0,1.45,.14),smoothstep(.56,.95,heat));
- float rim=1.-mu;
- return c*(.80+.5*rim)+vec3(2.6,.50,.025)*pow(rim,2.6)+vec3(6.,3.0,.62)*pow(rim,6.);
 }
 // Tongues of fire at the edge of the sun and the glow around it.
 vec3 corona(vec3 o,vec3 d){
@@ -314,7 +247,7 @@ vec4 rings(int i,vec3 d,vec3 c,float r,out float t){
 void main(){
  vec3 ray=normalize(vec3((st-.5)*sysLens,-1.)),d=normalize(sysView*ray);
  float pixel=sysLens.y/res.y,closest=FAR*.9;
- vec3 col=heavens(d);
+ vec2 q0=chart(d);float px=sysLens.x/(res.x*SPREAD);vec3 col=heavens(q0,q0-sysBand,px);
  vec2 s=meet(sysEye,d,SUN);
  float b=dot(-sysEye,d);vec3 h=sysEye+d*b;
  vec3 flare=corona(sysEye,d);
@@ -323,7 +256,7 @@ void main(){
   float edge=sat(.5+(SUN-length(h))/(b*pixel));
   if(edge>0.){
    float t=s.y>0.?s.x:b;vec3 N=normalize(sysEye+t*d);
-   col=mix(col+flare,photosphere(N,sat(dot(N,-d)),t*pixel/SUN),edge);
+   col=mix(col+flare,photosphere(N,sat(dot(N,-d)),t*pixel/SUN,sysTime),edge);
    if(edge>.5)closest=t;
    flare=vec3(0.);
   }
@@ -335,7 +268,7 @@ void main(){
  if(level>0.&&level<closest)sheet=dust(sysEye+level*d,level,abs(d.y))*(1.-face);
  col=col*(1.-sheet.a)+sheet.rgb;
  // Sparks glitter in the dust.
- vec2 q0=chart(d);float px=sysLens.x/(res.x*SPREAD),grains;
+ float grains;
  // Slanted and in two sizes, so the swarms do not show the squares of the noise.
  vec3 swarm=vec3(rot(.62)*q0*7.,4.*q0.x-5.*q0.y+31.);
  grains=smoothstep(.40,.70,.58*n(swarm)+.42*n(swarm.zxy*2.3+7.));

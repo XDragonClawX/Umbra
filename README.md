@@ -99,6 +99,8 @@ Acht Displacement Maps (`src/worlds/relief.glsl`) entstehen beim Laden auf der G
 
 `src/shaders/light.glsl` enthält das gemeinsame Lichtmodell: GGX für Glanz, Burley für matte Flächen und das Umgebungslicht des Himmels. Die stärkste Lichtquelle am Himmel beleuchtet auch den Boden.
 
+`src/shaders/space.glsl` enthält die Bausteine des Sonnensystems, die Menü, Phänomene und Himmel gemeinsam nutzen: Rauschen, Sterne, Milchstraße, Sonnenoberfläche und kreisenden Staub. Die Phänomene aus `cosmos.glsl` haben je ein eigenes Programm und werden nur gezeichnet, wenn sie zu sehen sind.
+
 ## Prüfen
 
 `npm test` prüft Zeitachsen, Kamerawerte, Kataloge, Vorschaubilder und Auflösung. Nach dem Build laufen mit installiertem Edge zusätzlich `node tests/browser.js`, `node tests/trips.js`, `node tests/system.js` und `node tests/gallery.js`. Die Browserprüfungen schreiben Aufnahmen in das übergeordnete Verzeichnis. Mit der Umgebungsvariable `CARDS=1` ersetzt der Galerie-Test die neuen Vorschaubilder in assets. Danach erneut bauen.

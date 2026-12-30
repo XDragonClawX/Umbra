@@ -177,28 +177,49 @@ vec3 front9(int i,vec2 p,vec3 bg){
 #if !SCAPE
  if(i==7){
   // Integrate a moving volume along the sight line.
+  // Dark dust in front of glowing gas. Young stars light their surroundings from within.
   vec3 ray=normalize(vec3(p,.86)),sum=vec3(0.);
-  float trans=1.;
-  int steps=tier==0?10:20;
-  for(int j=0;j<20;j++){
-   if(j>=steps)break;
-   vec3 q=ray*(2.+float(j)*26./float(steps))+vec3(3.*yaw,1.,time*.24);
-   q+=1.65*(vec3(vol(q*.45),vol(q*.45+17.),vol(q*.45+38.))-.5);
-   float g=vol(q*1.38)+.45*vol(q*3.2)+.18*vol(q*8.);
-   float a=1.-exp(-smoothstep(.71,1.31,g)*2.65/float(steps));
-   vec3 tint=mix(vec3(.045,.31,.52),vec3(.92,.19,.09),smoothstep(.26,.65,vol(q*.63)));
-   float rim=smoothstep(.67,.96,g)*(1.-smoothstep(.93,1.21,g));
-   float dust=smoothstep(.89,1.27,g);
-   float ion=vol(q*1.8+vec3(9.,3.,1.));
-   vec3 line=mix(tint,vec3(.63,.78,1.),.43*smoothstep(.51,.81,ion));
-   sum+=trans*a*line*(.09+.64*rim+.25*vol(q*.7+52.)+.68*pow(ion,5.));
-   trans*=1.-a*(.74+.26*dust);
+  // The middle stays open for whatever appears in the sky.
+  float trans=1.,away=dot(p-vec2(.05,.10),p-vec2(.05,.10)),clear=.190*exp(-2.1*away),calm=1.-.985*exp(-7.*away*away-1.2*away);
+  int steps=tier==0?12:tier==1?20:28;
+  for(int j=0;j<32;j++){
+   if(j>=steps||trans<.02)break;
+   float far=2.2+(float(j)+.5)*15./float(steps);
+   vec3 at=ray*far,q=at*.66+vec3(1.3*yaw,.4,time*.04);
+   vec3 bend=vec3(soft(q*1.1),soft(q*1.1+17.),soft(q*1.1+38.))-.5;q+=1.3*bend;
+   float big=soft(q*.8+5.),mid=soft(q*1.9),small=soft(q*4.1+9.),fine=.6*soft(q*8.7+3.)+.4*soft(q*18.1+7.);
+   float g=.47*big+.28*mid+.16*small+.09*fine-clear,body=smoothstep(.486,.560+.0045*far,g)*calm;
+   float a=1.-exp(-body*46./float(steps));
+   if(a<.004)continue;
+   // Three clusters of young stars in the depth of the cloud. The side facing them glows.
+   vec3 to1=vec3(-2.6,1.5,9.)-at,to2=vec3(4.6,2.4,12.)-at,to3=vec3(1.2,-2.6,7.)-at;
+   float d1=length(to1),d2=length(to2),d3=length(to3);
+   float g1=2.4*exp(-d1*.42),g2=2.6*exp(-d2*.36),g3=1.5*exp(-d3*.60);
+   vec3 to=normalize(g1*to1/d1+g2*to2/d2+g3*to3/d3+.0001);
+   float ahead=.47*soft((q+.34*to)*.8+5.)+.28*soft((q+.34*to)*1.9)+.16*small+.09*fine-clear;
+   float open=sat(.42+9.*(g-ahead)),edge=1.-smoothstep(.49,.585,g),fold=exp(-(abs(mid-.5)+.8*abs(small-.5))*16.);
+   vec3 tint=mix(vec3(.92,.66,.40),vec3(.62,.38,.22),smoothstep(.42,.62,soft(q*.8+40.)));
+   tint=mix(tint,vec3(.34,.52,.55),.70*smoothstep(.56,.72,soft(q*.7+63.)));
+   vec3 shine=(g1+g2+g3)*vec3(1.10,.80,.50)*open*(.45+1.1*fine)*(.16+.9*edge+.7*fold);
+   sum+=trans*a*(tint*(.012+.10*edge*open+.16*fold*open)+tint*shine*1.35+shine*.10);
+   trans*=1.-a;
   }
-  cover=.35*(1.-trans);return bg*(.18+.82*trans)+sum*sqrt(light);
+  // Around each cluster its smaller stars, half hidden by the dust.
+  vec2 g0=p*34.,id=floor(g0),w0=fract(g0)-.5-.6*(vec2(n(id+3.),n(id+31.))-.5);
+  float crowd=exp(-9.*length(p-vec2(-2.6,1.5)/9.*.86))+exp(-8.*length(p-vec2(4.6,2.4)/12.*.86))+.8*exp(-10.*length(p-vec2(1.2,-2.6)/7.*.86));
+  float size0=n(id+61.);
+  sum+=mix(vec3(1.,.66,.36),vec3(.92,.94,1.),n(id+17.))*step(1.-.75*crowd,n(id))*(.25+1.6*pow(size0,6.))*exp(-dot(w0,w0)*mix(620.,240.,size0))*(.25+.75*trans);
+  // The brightest of the young stars.
+  vec2 suns[3];suns[0]=vec2(-2.6,1.5)/9.*.86;suns[1]=vec2(4.6,2.4)/12.*.86;suns[2]=vec2(1.2,-2.6)/7.*.86;
+  for(int j=0;j<3;j++){
+   float d=length(p-suns[j]),k=j==2?.6:1.;
+   sum+=k*vec3(1.,.80,.56)*(.000016/(d*d+.0000030)+.10*exp(-d*26.))*(.45+.55*trans);
+  }
+  cover=.35*(1.-trans);return bg*(.12+1.05*trans)+sum*sqrt(light);
  }
  if(i==6){
   float d=length(p-vec2(.21,.08));
-  cover=0.;return .34*bg+vec3(1.,.65,.35)*(.06*exp(-42.*d)+exp(-1200.*d));
+  cover=0.;return .52*bg+vec3(1.,.65,.35)*(.06*exp(-42.*d)+exp(-1200.*d));
  }
 #endif
 #if SCAPE==11
