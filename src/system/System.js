@@ -5,6 +5,7 @@ import {rocks,boulders} from './rocks.js'
 import blur from './blur.glsl'
 import source from './system.glsl'
 import light from '../shaders/light.glsl'
+import spaceTools from '../shaders/space.glsl'
 
 export function createSystem(gl,U,mat,draw){
  const camera=new T.PerspectiveCamera(),scene=new T.Scene(),point=new T.Vector3(),side=new T.Vector3(),ground=new T.Color()
@@ -13,7 +14,7 @@ export function createSystem(gl,U,mat,draw){
   sysBodies:{value:planets.map(()=>new T.Vector4())}})
  const packed=gl.extensions.has('EXT_color_buffer_float')?'':'#define COARSE\n'
  const number=v=>v.toFixed(4),places=`const vec3 LAMP=vec3(${lamp.map(number)});const float SUN=${number(sunRadius)},PLANE=${number(plane)},SPREAD=${number(spread)};`
- const space=mat(packed+source.replace('//PLACES',places).replace('//LIGHT',light))
+ const space=mat(packed+source.replace('//PLACES',places).replace('//SPACE',spaceTools).replace('//LIGHT',light))
  // The closest rocks lie out of focus: drawn small on their own and laid over the picture.
  const soft=new T.WebGLRenderTarget(1,1,{type:gl.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType})
  U.sysSoft={value:soft.texture};U.sysFade={value:1}

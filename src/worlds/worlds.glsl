@@ -35,6 +35,14 @@ float clouds(vec3 p){
  for(int i=0;i<7;i++){v+=w*vol(p);p=p.yzx*2.08+7.;w*=.51;}
  return v;
 }
+// Without the corners that straight steps between the texels leave in threads and coasts.
+float soft(vec3 p){p-=.5;vec3 f=fract(p);return textureLod(turbulence,(floor(p)+.5+f*f*(3.-2.*f))/96.,0.).r;}
+// Octaves finer than a pixel w wide fade into their mean.
+float fbSoft(vec3 p,float w){
+ float v=0.,a=.52;
+ for(int i=0;i<6;i++){v+=a*mix(soft(p),.5,smoothstep(.4,1.2,w));p=p.yzx*2.08+13.71;w*=2.08;a*=.5;}
+ return v;
+}
 //LIGHT
 //GROUND
 vec3 sky(vec2 uv){return textureLod(universe,clamp(uv,.001,.999),0.).rgb;}
@@ -56,46 +64,52 @@ vec3 horizon(vec2 p,vec3 bg){
   height=length(v)-radius;
  }
  float sun=exp(-sq((v.x-.32)*2.1));
- vec3 air=vec3(.07,.39,.98)*(.75+.25*sun);
- vec3 halo=air*(.67*exp(-abs(height)*64.)+.22*exp(-abs(height)*12.));
- halo+=vec3(.85,.96,1.)*exp(-abs(height)*231.)*(.46+.47*sun);
- halo+=vec3(1.,.51,.19)*sun*exp(-abs(height)*26.)*.48;
+ vec3 air=mix(vec3(.045,.16,.42),vec3(.16,.30,.46),sun);
+ vec3 halo=air*(.55*exp(-abs(height)*70.)+.14*exp(-abs(height)*13.));
+ halo+=vec3(1.,.93,.82)*exp(-abs(height)*231.)*(.16+.80*sun);
+ halo+=vec3(1.25,.66,.23)*sun*(exp(-abs(height)*30.)*.55+.10*exp(-abs(height)*7.));
  if(height>0.)return bg+grade(halo);
  cover=1.;
  vec3 normal=vec3(v,sqrt(max(0.,radius*radius-dot(v,v))))/radius;
  vec3 q=normal; q.xz=rot(.018*time+yaw*.22)*q.xz;
- vec3 wind=q*11.+vec3(.024*time,0.,.012*time);
- float warp=clouds(wind);
- vec3 mass=wind*3.+vec3(warp,clouds(wind+27.),warp)*3.3;
- float veil=clouds(mass);
- float billow=smoothstep(.405,.65,veil+.26*(warp-.5));
- float relief=clouds(mass+vec3(.16,.18,-.12));
- float shadow=clouds(mass+vec3(.43,.37,-.31));
- float land=smoothstep(.51,.57,clouds(q*6.+8.));
- // Mountains and cloud tops stand in the low light of the day side.
+ // The earth of the solar system from close by: clear coasts, torn cloud and a low, warm sun.
  float px=1.6/(res.y*radius*max(.12,normal.z));
- vec3 lamp=normalize(vec3(.62,.38,-.42));lamp.xz=rot(.018*time+yaw*.22)*lamp.xz;
- vec4 peaks=wrapped(0.,q,.33,px),tops=wrapped(3.,q+.011*wind.zxy*.02,.21,px),puffs=wrapped(6.,q,.062,px);
- float ground=mix(1.,raised(q,peaks.yzw,lamp,.040),land);
- float deck=raised(q,tops.yzw+.7*puffs.yzw,lamp,.0085);
- float dusk=smoothstep(-.4,.51,normal.x-.65*normal.z+.3);
- float sparkle=pow(sat(dot(normal,normalize(vec3(.24,.91,.36)))),90.);
- vec3 col=mix(vec3(.009,.042,.105),mix(vec3(.036,.085,.070),vec3(.17,.135,.095),smoothstep(.30,.62,peaks.x)),land)*ground;
+ vec3 lamp=normalize(vec3(.62,.38,-.30));lamp.xz=rot(.018*time+yaw*.22)*lamp.xz;
+ float broad=fbSoft(q*3.4+6.1,px*3.4),fine=fbSoft(q*27.+2.*broad,px*27.);
+ float land=smoothstep(.492,.512,broad+.10*(fine-.5));
+ vec4 peaks=wrapped(0.,q,.33,px),hills=wrapped(3.,q.zxy,.11,px);
+ float ground=mix(1.,raised(q,peaks.yzw+.10*hills.yzw,lamp,.012),land);
+ // Clouds drift in long streets and curl where they meet.
+ vec3 wind=q*vec3(5.2,8.6,5.2)+vec3(.012*time,0.,.007*time);
+ float curl=soft(wind*.7+9.);wind+=2.1*vec3(curl,soft(wind*.8+27.),curl)-1.;
+ float veil=fbSoft(wind,px*9.),torn=fbSoft(wind*4.3+3.*veil,px*38.);
+ float mass=veil+.30*(torn-.5),billow=smoothstep(.475,.665,mass);
+ float relief=fbSoft(wind+.16*normalize(lamp)*vec3(1.,1.6,1.),px*9.)+.30*(torn-.5);
+ vec4 tops=wrapped(3.,q,.21,px),puffs=wrapped(6.,q,.062,px);
+ float deck=raised(q,tops.yzw+.35*puffs.yzw,lamp,.0032);
+ float shadow=smoothstep(.50,.68,fbSoft(wind+vec3(.13,.24,-.09),px*9.)+.15*(torn-.5));
+ float dusk=smoothstep(-.32,.55,normal.x-.62*normal.z+.24);
+ float dry=smoothstep(.42,.62,soft(q*6.3+5.)+.30*(fine-.5)+.18*(peaks.x-.5));
+ vec3 deep=mix(vec3(.0025,.018,.085),vec3(.008,.085,.17),smoothstep(.40,.50,broad));
+ vec3 soil=mix(vec3(.034,.062,.018),vec3(.23,.140,.062),dry)*(.70+.6*fine);
+ soil=mix(soil,vec3(.42,.38,.34),smoothstep(.62,.80,peaks.x)*.7);
+ vec3 col=mix(deep,soil,land)*ground;
  // Open water mirrors the light, roughened by its waves.
  vec3 V=vec3(0.,0.,1.),halfway=normalize(normalize(vec3(.30,.55,-.12))+V);
- col+=(1.-land)*(1.-billow)*vec3(1.,.72,.42)*(.55*pow(sat(dot(normal,halfway)),160.)+.10*pow(sat(dot(normal,halfway)),18.));
- col+=vec3(.97,.53,.19)*sparkle*.68;
- col*=1.-.47*smoothstep(.43,.62,shadow);
- col=mix(col,vec3(.54,.72,.92)*max(.10,.48+1.6*(veil-relief)+.4*veil)*deck,billow);
- col+=vec3(.026,.078,.18)*pow(1.-normal.z,4.);
- col*=mix(vec3(.07,.14,.29),vec3(1.25,1.02,.92),dusk);
- float lights=land*(1.-dusk)*pow(vol(q*740.),8.)*smoothstep(.48,.6,vol(q*72.));
- col+=vec3(1.,.52,.11)*lights*2.*(1.-billow);
- float storm=pow(max(0.,sin(time*2.1+q.x*18.)),48.)*smoothstep(.65,.84,warp);
- col+=vec3(.55,.72,1.)*storm*billow;
+ float glance=sat(dot(normal,halfway));
+ col+=(1.-land)*(1.-billow)*vec3(1.,.62,.27)*(.22*pow(glance,90.)+.16*pow(glance,16.));
+ col*=1.-.55*shadow;
+ col=mix(col,vec3(.62,.60,.60)*max(.08,.62+2.4*(mass-relief)+.35*veil)*deck,.94*billow);
+ col+=vec3(.022,.060,.13)*pow(1.-normal.z,4.);
+ col*=mix(vec3(.030,.040,.062),vec3(1.36,1.12,.86),dusk);
+ float towns=smoothstep(.52,.70,soft(q*31.))*pow(sat(1.5*mix(soft(q*610.),.5,smoothstep(.5,1.6,px*610.))-.32),5.)*1.5+.05*pow(sat(1.4*soft(q*74.)-.36),4.);
+ col+=vec3(1.,.50,.14)*land*smoothstep(.42,.05,dusk)*towns*2.6*(1.-billow);
+ float storm=pow(max(0.,sin(time*2.1+9.*soft(q*7.))),48.)*smoothstep(.60,.74,mass)*pow(sat(1.5*soft(q*23.+floor(time*.334+.25)*3.)-.25),3.);
+ col+=vec3(.62,.72,1.)*storm*billow*.8;
  // A supernova behind the limb brings a second, sudden day.
- col+=novaLight*(vec3(.05,.09,.16)+.5*mix(vec3(.05,.10,.17),vec3(.6,.7,.8),billow))*(exp(height*3.2)*1.1+.12);
- halo+=novaLight*vec3(.35,.6,1.)*exp(-abs(height)*22.)*.5*exp(-sq((p.x-eventPos.x)*1.6));
+ vec3 flash=mix(novaLight,vec3(dot(novaLight,vec3(.33))),.55);
+ col+=.7*flash*(vec3(.05,.08,.12)+.5*mix(vec3(.05,.10,.17),vec3(.6,.7,.8),billow))*(exp(height*3.2)*1.1+.12);
+ halo+=flash*vec3(.45,.65,.9)*exp(-abs(height)*22.)*.5*exp(-sq((p.x-eventPos.x)*1.6));
  return grade(col+halo+.12*air*exp(height*6.));
 }
 vec3 rings(vec2 p,vec3 bg){
@@ -113,33 +127,40 @@ vec3 rings(vec2 p,vec3 bg){
   cover=1.;
   vec3 norm=vec3(v/R,sqrt(1.-d*d));
   vec3 q=norm;q.xz=rot(time*.036+yaw*.25)*q.xz;
-  float cloud=clouds(q*7.);
-  float belt=q.y+.051*cloud+.014*clouds(q*19.);
-  float bands=fb(vec2(7.*q.x,107.*belt))+.12*sin(31.*belt);
-  vec3 gas=mix(vec3(.09,.18,.26),vec3(.86,.61,.41),smoothstep(.22,.75,bands));
-  gas+=.23*smoothstep(.55,.77,cloud);
+  // Sand and amber, drawn into fine belts that rub against each other.
+  float w=1.4/(res.y*R*max(.12,norm.z));
+  float cloud=fbSoft(vec3(q.x*2.2,q.y*13.,q.z*2.2)+3.,w*13.);
+  float eddy=fbSoft(vec3(q.x*6.,q.y*41.,q.z*6.)+3.*cloud,w*41.);
+  float belt=q.y+.020*(cloud-.5)+.014*(eddy-.5);
+  float zone=.10+.85*soft(vec3(3.,belt*9.+20.,1.))+.42*(soft(vec3(7.,belt*31.+20.,2.))-.5)+.20*(mix(soft(vec3(5.,belt*97.+20.,8.)),.5,smoothstep(.4,1.2,w*97.))-.5);
+  vec3 gas=mix(vec3(.44,.235,.105),vec3(.95,.72,.47),sat(zone+.5*(eddy-.5)));
+  gas=mix(gas,vec3(.30,.18,.085),smoothstep(.72,1.,abs(q.y)))*(.82+.36*eddy);
   // Cloud belts differ in height. Drawn out along the wind, they catch the low sun.
   vec4 band=belts(q,cloud,2./(res.y*R));
-  vec3 sunward=normalize(vec3(.84,.39,-.25));sunward.xz=rot(time*.036+yaw*.25)*sunward.xz;
+  vec3 sunward=normalize(vec3(.80,.36,.16));sunward.xz=rot(time*.036+yaw*.25)*sunward.xz;
   gas*=mix(1.,raised(q,band.yzw,sunward,.045),.8);
-  float lighting=dot(norm,normalize(vec3(.84,.39,-.25)));
+  float lighting=dot(norm,normalize(vec3(.80,.36,.16)));
   float shadow=smoothstep(.13,.25,abs(v.y/R)+.04*norm.z);
-  gas*=.034+1.15*pow(sat((lighting+.16)/1.16),1.7)*(.41+.59*shadow)+novaLight*.55*sat(.35+dot(norm,normalize(vec3(eventPos-center,.05)))*.8);
+  gas*=.034+1.15*pow(sat((lighting+.16)/1.16),1.7)*(.41+.59*shadow)*vec3(1.18,1.04,.90)+novaLight*.55*sat(.35+dot(norm,normalize(vec3(eventPos-center,.05)))*.8);
   col=grade(gas);
  }
  col+=grade(vec3(.99,.62,.34)*pow(sat(.48+v.x/R),2.)*(.66*exp(-abs(d-1.)*95.)+.19*exp(-abs(d-1.)*18.)));
  if((v.y<0.||d>=1.)&&radius>1.17&&radius<5.7){
-  float gap=smoothstep(.014,.054,abs(radius-2.14))*smoothstep(.028,.075,abs(radius-2.84));
-  float band=fbFine(vec2(radius*13.,3.),px*13.)*.65+.35*mix(n(vec2(radius*85.,.1)),.5,smoothstep(.35,1.1,px*85.));
+ float gap=(1.-.95*exp(-sq((radius-2.14)/max(.045,px))))*(1.-.75*exp(-sq((radius-2.84)/max(.028,px))));
+  float f1=soft(vec3(radius*9.,2.,3.)),f2=mix(soft(vec3(radius*29.,5.,1.)),.5,smoothstep(.013,.042,px)),f3=mix(soft(vec3(radius*97.,9.,4.)),.5,smoothstep(.004,.013,px)),f4=mix(soft(vec3(radius*260.,3.,7.)),.5,smoothstep(.0015,.005,px));
   float arc=angle+.112*time/pow(radius,1.5);
   // Single grains only where they are wider than a pixel, or the ring flickers.
   float fine=1.-smoothstep(.45,1.5,px*134.);
   float grain=mix(.5,n(vec2(radius*134.,arc*320.)),fine);
   float alpha=gap*smoothstep(1.17,1.31,radius)*(1.-smoothstep(3.,5.7,radius));
-  vec3 hue=mix(vec3(.31,.58,.86),vec3(1.,.75,.46),smoothstep(.36,.64,band));
-  float flecks=mix(.10,pow(grain,9.)*1.52+pow(n(vec2(radius*94.,arc*124.)),14.)*1.2,fine);
-  alpha*=smoothstep(.14,.66,band);
-  col=mix(col,grade(hue*(.14+band*1.03+grain*.14+flecks)*(1.+novaLight*.17)),alpha);
+  float dens=sat(1.45*(.08+.62*f1+.46*(f2-.5)+.36*(f3-.5)+.26*(f4-.5)));
+  vec3 hue=mix(vec3(.135,.076,.040),vec3(.90,.60,.345),sat(.12+.95*f2*f1*1.6+.35*(f3-.5)));
+  float flecks=mix(.08,pow(grain,9.)*1.52+pow(n(vec2(radius*94.,arc*124.)),14.)*1.2,fine);
+  // The planet throws its shadow across the ring.
+  vec2 ray=normalize(vec2(-.80,-.30));float along=dot(plane/R,ray),off=length(plane/R-along*ray);
+  float open=along>0.?mix(.07,1.,smoothstep(.86,1.10,off)):1.;
+  alpha*=smoothstep(.07,.46,dens);
+  col=mix(col,grade(hue*(.16+dens*1.05+.30*(f3-.5)+grain*.14+flecks)*open*(1.+novaLight*.17)),alpha);
   cover=max(cover,.9*alpha);
  }
  // Drifting ice in successively nearer strata, with separate parallax.
@@ -161,7 +182,7 @@ vec3 rings(vec2 p,vec3 bg){
    vec3 face=normalize(vec3(bend-rot(-13.*seed-time*.13)*rough.yz*.12,.25+sqrt(max(0.,1.-dot(bend,bend)))));
    side=(.10+1.05*sat(dot(face,normalize(vec3(.80,.54,.10)))))*mix(.6,1.,rough.w);
   }
-  vec3 stone=mix(vec3(.035,.055,.09),mix(vec3(1.,.80,.58),vec3(.80,.93,1.),n(id+71.)),smoothstep(.22,.95,side))*1.12;
+  vec3 stone=mix(vec3(.030,.020,.014),mix(vec3(1.05,.66,.36),vec3(1.,.86,.70),n(id+71.)),smoothstep(.18,.95,side))*(.75+.4*n(w*31.+seed*51.));
   col=mix(col,stone,.94*solid)+visible*.05*exp(-9.*rock);
  }
  return col;
