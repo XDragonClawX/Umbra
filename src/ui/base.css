@@ -6,9 +6,9 @@
 #gallery i{width:7px;height:7px;border-radius:50%;border:1px solid #ffd199}
 #gallery.active i{background:#ffcb90;box-shadow:0 0 9px #ffa34c}
 #studio{top:calc(3.6vh + 116px);width:min(434px,94vw);max-height:calc(96.4dvh - 128px);overflow:auto;border-radius:20px;padding:14px 17px 17px;z-index:4}
-#studio .line{display:flex;align-items:center;gap:12px;margin:12px 0 8px;color:#f8e9da;font:13px Arial}
+#studio .line{display:flex;align-items:center;gap:12px;margin:12px 0 8px;color:#f8e9da;font:13px 'Segoe UI',sans-serif}
 #studio .line:first-child{margin:0 0 9px}
-.line span,.line output{color:#fac791;margin-left:auto;font:12px monospace}
+.line span,.line output{color:#fac791;margin-left:auto;font:12px 'Segoe UI',sans-serif}
 #dismiss{font-size:21px;height:27px;min-width:27px;padding:0}
 #previews,#palettes{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
 #studio button[data-index]{border:1px solid #ffffff1a;border-radius:9px;padding:0 0 6px;overflow:hidden;height:auto;min-width:0;display:block;font-size:11px;color:#eee8e2;background-color:#ffffff08}
@@ -17,7 +17,7 @@
 #previews i,#palettes i{display:block;width:100%;margin-bottom:6px;aspect-ratio:1.7;background-image:url(data:image/jpeg;base64,THUMBS);background-size:300% 300%}
 #palettes i{height:15px}
 #intensity{margin:0;width:100%;accent-color:#ffc780;cursor:pointer}
-.hint{font:11px Arial;color:#aba9b0;margin-top:16px;text-align:center}
+.hint{font:11px 'Segoe UI',sans-serif;color:#aba9b0;margin-top:16px;text-align:center}
 .clean #studio,.clean #artbar,.clean #timeline{display:none}
 header section,aside,#timeline{text-shadow:0 1px 5px #000,0 0 10px #000}
 @media(max-height:570px){#artbar{top:62px}#studio{top:8px;max-height:calc(100dvh - 16px)}}
@@ -40,10 +40,10 @@ header section,aside,#timeline{text-shadow:0 1px 5px #000,0 0 10px #000}
 .actions{margin-top:14px} .actions button,#favorites button{flex:1;border:1px solid #ffffff24;background-color:#ffffff09;color:#ffddbb;border-radius:12px}
 .actions button.active,#dream.active{background:#ffbf7e30;border-color:#ffc88e}
 #favorites{flex-wrap:wrap;margin-top:8px}#favorites button{flex:auto}
-#message,#recording,#fps{position:fixed;z-index:8;border-radius:18px;background:#101118e8;color:#ffe4c3;border:1px solid #ffffff24;padding:10px 16px;font:12px Arial}
+#message,#recording,#fps{position:fixed;z-index:8;border-radius:18px;background:#101118e8;color:#ffe4c3;border:1px solid #ffffff24;padding:10px 16px;font:12px 'Segoe UI',sans-serif}
 #message{top:18%;left:50%;transform:translateX(-50%);pointer-events:none}
 #recording{top:calc(3.6vh + 65px);right:3.3vw;color:#ff9999}
-#fps{top:calc(3.6vh + 115px);right:3.3vw;font:11px monospace}
+#fps{top:calc(3.6vh + 115px);right:3.3vw;font:11px 'Segoe UI',sans-serif}
 #artbar{z-index:3;background:#111119b8}#artbar button{padding:0 12px}
 #dream{background:linear-gradient(100deg,#754f934d,#22537940)}
 #studio #previews i{aspect-ratio:1.7}
@@ -61,7 +61,7 @@ header section{filter:drop-shadow(0 1px 5px #000)}
 #studio #worldCards button{padding:0 0 9px;text-align:left;background:#ffffff06}
 #studio #worldCards button[aria-pressed=true]{border-color:#ffcd8b;background:#ffb25614}
 #worldCards img{width:100%;height:78px;display:block;object-fit:cover;margin-bottom:8px}
-#worldCards strong,#worldCards small{padding-left:9px;font:12px Arial;letter-spacing:0;text-transform:none}
+#worldCards strong,#worldCards small{padding-left:9px;font:12px 'Segoe UI',sans-serif;letter-spacing:0;text-transform:none}
 #worldCards small{font-size:10px;color:#b1acaa;display:block;margin-top:3px}
 #journeyPart{font-size:12px;max-width:180px}
 #artbar button.active{background-color:#ffb46b33}
@@ -75,7 +75,7 @@ header section{filter:drop-shadow(0 1px 5px #000)}
 #studio #fxcards button{display:block;height:auto;padding:0 0 9px;overflow:hidden;text-align:left;background:#ffffff06}
 #studio #fxcards button[aria-pressed=true]{border-color:#ffcd8b;background:#ffb25614}
 #fxcards img{width:100%;height:88px;display:block;object-fit:cover;margin-bottom:8px}
-#fxcards strong{padding-left:9px;font:12px Arial;letter-spacing:0;text-transform:none}
+#fxcards strong{padding-left:9px;font:12px 'Segoe UI',sans-serif;letter-spacing:0;text-transform:none}
 #artbar #fxButton,#fxNow,#studio #ascend{color:#ffdcad}
 #tabs{gap:2px}#tabs button{padding:0 2px;font-size:11px}#tabs button:nth-child(6){order:-2}
 @media(max-width:365px){#tabs button{font-size:10px}#fxcards strong{padding-left:4px;font-size:11px}}

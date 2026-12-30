@@ -42,6 +42,14 @@ try{
  // Names can be clicked too, even where another body is close. The hint has done its work by now.
  await page.click('[data-body=mercury] b');await run(40);assert.deepEqual(await now(),['Freier Weltraum','Solar Prominence'])
  await page.click('#toSystem');await run(32);assert.equal(await page.locator('#hint').isVisible(),false)
+ // The small row in the scenes flies on without the menu and marks the place.
+ await page.click('[data-body=uranus] b');await run(40);await page.mouse.move(5,150);await run(1)
+ assert.equal(await page.getAttribute('[data-orbit=uranus]','aria-current'),'true')
+ await page.click('[data-orbit=neptune]');await run(30);assert.equal(await menu(),false);assert.deepEqual(await now(),['Fernes Licht','Original'])
+ assert.equal(await page.locator('#orbit [aria-current]').count(),1);assert.equal(await page.getAttribute('[data-orbit=neptune]','aria-current'),'true')
+ await page.mouse.move(5,150);await page.click('#toSystem');await run(32)
+ // The previews of the styles are part of the page.
+ assert.match(await page.evaluate(()=>getComputedStyle(document.querySelector('#previews i')).backgroundImage),/^url\("data:image\/jpeg;base64,\/9j/)
  // The journey still starts from here.
  await page.selectOption('#selectTrip','voyage');await page.click('#begin');await run(3)
  assert.equal(await menu(),false);assert.match(await page.textContent('#stamp'),/06:00/)

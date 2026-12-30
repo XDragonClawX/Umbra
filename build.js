@@ -11,10 +11,10 @@ const dev=process.argv.includes('--dev')
 const bundle=await build({entryPoints:['src/core/Renderer.js'],bundle:true,minify:!dev,write:false,
  sourcemap:dev?'inline':false,loader:{'.glsl':'text'},
  define:{effectImages:JSON.stringify(cards('effects',20)),worldImages:JSON.stringify(cards('scenes',worldNames.length,hiddenWorlds))}})
-const slots={styles:read('src/ui/base.css')+'\n'+read('src/ui/theme.css'),studio:read('src/ui/studio.html'),home:read('src/ui/home.html'),
- THUMBS:media('thumb.jpg'),SOFTDATA:media('Umbra-ASMR.mp3'),MUSICDATA:media('Umbra-Soundtrack.mp3'),
+const slots={styles:(read('src/ui/base.css')+'\n'+read('src/ui/theme.css')).replace('THUMBS',media('thumb.jpg')),studio:read('src/ui/studio.html'),home:read('src/ui/home.html'),
+ SOFTDATA:media('Umbra-ASMR.mp3'),MUSICDATA:media('Umbra-Soundtrack.mp3'),
  SCRIPT:bundle.outputFiles[0].text.replaceAll('</script','<\\/script')}
-const html=read('src/ui/index.html').replace(/\{\{(\w+)\}\}|THUMBS|SOFTDATA|MUSICDATA|SCRIPT/g,(match,key)=>slots[key||match])
+const html=read('src/ui/index.html').replace(/\{\{(\w+)\}\}|SOFTDATA|MUSICDATA|SCRIPT/g,(match,key)=>slots[key||match])
 fs.mkdirSync('dist',{recursive:true})
 fs.writeFileSync(dev?'dist/dev.html':'dist/index.html',html+'<!--'+read('node_modules/three/LICENSE')+'-->')
 

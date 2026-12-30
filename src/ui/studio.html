@@ -1,10 +1,10 @@
 <div id="artbar">
-<button id="toSystem" title="Zurück ins Sonnensystem (Esc)" aria-label="Sonnensystem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><ellipse cx="12" cy="12" rx="11" ry="5"/><circle cx="21.5" cy="9.6" r="1.3"/></svg><span>Sonnensystem</span></button>
+<button id="toSystem" title="Zurück ins Sonnensystem (Esc)" aria-label="Sonnensystem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="12" cy="12" r="9.2"/><circle cx="18.5" cy="5.5" r="2.2" fill="currentColor"/></svg><span>Sonnensystem</span></button>
 <button id="dream" aria-pressed="false" title="Dream-Modus (D)"><svg viewBox="0 0 24 24"><path d="M12 1Q12 12 23 12Q12 12 12 23Q12 12 1 12Q12 12 12 1Z"/></svg>Dream</button>
 <button id="journey" title="Journey · Reisen (J)">Journey</button><button id="fxButton">Phänomene</button><button id="worldButton">Szenen</button><button id="openArt" aria-expanded="false" title="Stile (S)"><span id="current"></span> ▾</button>
 <button id="instruments" title="Labor und Aufnahme (L)">Studio</button></div>
 <div id="studio" hidden>
-<div id="tabs"><button>Stile</button><button>Reise</button><button>Labor</button><button>Export</button><button>Szenen</button><button title="Phänomene">Effekte</button><button id="dismiss" aria-label="Schließen">×</button></div>
+<div id="tabs"><button>Stile</button><button>Reise</button><button>Labor</button><button>Export</button><button>Szenen</button><button>Phänomene</button><button id="dismiss" aria-label="Schließen">×</button></div>
 <div class="pane">
 <div class="line"><b>Bildstil</b><span>1 – 9</span></div><div id="previews"></div>
 <div class="line"><label for="blend">Zweiter Stil</label><select id="blend"></select></div>
@@ -51,7 +51,7 @@
 <div class="pane" hidden>
 <div class="line"><b>Schauplatz</b><span id="worldNow"></span></div>
 <div id="worldCards"></div>
-<div class="actions"><button id="startJourney">Journey starten · 15:00</button></div>
+<div class="actions"><button id="startJourney" class="lead">Journey starten · 15:00</button></div>
 <p>„Alle Welten · 3D“ verbindet sechs Orte in einem Rundflug ohne Schnitt. Ziehen ändert die Blickrichtung, ein Doppelklick richtet die Kamera wieder aus. Mit Dream wechseln Welten, Phänomene, Stile und Farben automatisch.</p>
 <p>W · Szenen &nbsp; J · Journey &nbsp; D · Dream</p>
 </div>

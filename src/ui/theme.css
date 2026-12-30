@@ -1,5 +1,5 @@
 
-:root{--accent:#ffce94}button,select{touch-action:manipulation}
+:root{--accent:#ffce94;--sand:#ecd1b1;--line:#ffdcaf4d;--glass:#120c08c7;--shade:#0b0704a8}button,select{touch-action:manipulation}
 header section{cursor:pointer;pointer-events:auto}header b,header svg,#artbar svg{color:var(--accent)}
 #studio{width:min(510px,94vw);background:#0b0e16e8;backdrop-filter:blur(26px);border:1px solid #ffffff24}
 #studio #worldCards img,#studio #fxcards img{height:auto;aspect-ratio:16/9}
@@ -9,7 +9,7 @@ header section{cursor:pointer;pointer-events:auto}header b,header svg,#artbar sv
 #studio input{accent-color:var(--accent)}
 body.landing>:not(canvas):not(#home){display:none!important}
 .landing canvas{cursor:inherit}
-#home:not([hidden]){position:fixed;inset:0;z-index:20;overflow:hidden;overflow:clip;touch-action:none;animation:appear .9s ease-out;--sand:#ecd1b1;--line:#ffdcaf4d;--glass:#120c08c7;--shade:#0b0704a8}
+#home:not([hidden]){position:fixed;inset:0;z-index:20;overflow:hidden;overflow:clip;touch-action:none;animation:appear .9s ease-out}
 @keyframes appear{from{opacity:0}}
 #home:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:var(--near,1);background:linear-gradient(#0000004d,transparent 16%,transparent 76%,#050302cc)}
 #home .hero,#home .launch,#home .utilities{position:absolute;opacity:var(--near,1)}
@@ -36,7 +36,7 @@ body.landing>:not(canvas):not(#home){display:none!important}
 #homeDetail{padding-left:12px;gap:0;font:400 13px 'Segoe UI',sans-serif;color:var(--sand)}#home #detail{padding:0 8px}
 #home .utilities svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
 #home .utilities [aria-pressed=true]{color:var(--accent)}
-#home [aria-pressed=false] .on,#home [aria-pressed=true] .off{display:none}
+[aria-pressed=false]>svg>.on,[aria-pressed=true]>svg>.off{display:none}
 #home .utilities i{width:1px;height:18px;margin:0 6px;background:#fff3}
 #home button:focus-visible,#home select:focus-visible,select:focus-visible{outline:2px solid #ffdcaf;outline-offset:3px}
 /* A button around every body. Only its name takes the pointer: the menu finds bodies by their round shape. */
@@ -77,10 +77,90 @@ body.landing>:not(canvas):not(#home){display:none!important}
 @media(max-width:600px){#tabs button{font-size:11px;padding:0 6px}#tabs{height:auto}#studio{top:3dvh;max-height:94dvh}#journeyPart{max-width:31vw}#timeline #flightName:has(+ #journeyPart:not([hidden])){display:none}}
 
 @media(max-width:740px) and (min-height:501px){
- body:not(.clean):not(.idle) #timeline:has(#journeyPart:not([hidden])){display:grid;grid-template-columns:1fr auto;row-gap:0;padding:4px 10px 7px;background:#06080c99;backdrop-filter:blur(10px);border-radius:14px}
+ body:not(.clean):not(.idle) #timeline:has(#journeyPart:not([hidden])){display:grid;grid-template-columns:1fr auto;row-gap:0;padding:4px 10px 7px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);border-radius:13px}
  #timeline #journeyPart{grid-column:1;grid-row:1;width:100%;max-width:100%;height:28px}
  #timeline #stamp{grid-column:2;grid-row:1;font-size:10px}
  #timeline #seek{grid-column:1/3;grid-row:2;width:100%}
  #timeline #flightName:has(+ #journeyPart:not([hidden])){display:none}
 }
 #home:focus{outline:none}
+
+/* The scenes wear the menu of the start page: same type, same glass, same room for a finger. */
+header strong{font:300 25px/1.1 'Segoe UI Light','Segoe UI',sans-serif;letter-spacing:.2em;color:#fff1dc}
+header strong b{font:400 12px 'Segoe UI',sans-serif;letter-spacing:.04em}
+header small{margin-top:5px;font:400 11px 'Segoe UI',sans-serif;letter-spacing:.26em;color:var(--sand)}
+header section{gap:12px}header section svg{width:42px;height:42px}
+header{gap:10px}
+header nav,footer nav,#artbar{gap:2px;padding:1px 3px;background:var(--glass);border:1px solid var(--line);border-radius:13px;backdrop-filter:blur(14px);box-shadow:none}
+header button,footer button,#artbar button,header select,footer select{height:44px;min-width:44px;border-radius:10px;font:400 13px 'Segoe UI',sans-serif;letter-spacing:.015em;color:#f5e8dc;transition:background .18s,filter .18s}
+#artbar button,#artbar #fxButton,#artbar #worldButton{padding:0 12px;font-size:13px;color:#f5e8dc}
+#artbar svg{width:17px;height:17px}#artbar button{gap:7px}
+#dream{background:none}
+header button:active,footer button:active,#artbar button:active{background:#ffffff30}
+header .active,footer .active,#artbar button.active,header [aria-pressed=true]{color:#ffe4bb;background:#ffc58a30}
+#play,#play:hover{background:linear-gradient(108deg,#ffe4bb,#efb379);color:#281608;border-radius:10px}#play:hover{filter:brightness(1.09)}#play:active{filter:brightness(.9)}
+button:focus-visible,input:focus-visible{outline:2px solid #ffdcaf;outline-offset:2px}
+#artbar{top:calc(3.6vh + 58px)}
+aside{font:400 13px 'Segoe UI',sans-serif;color:#f0e6da}
+#timeline{font:400 13px 'Segoe UI',sans-serif;color:#f5e8dc}
+#timeline select,#stamp{font:400 13px 'Segoe UI',sans-serif;color:#fbeedd;background:var(--shade);box-shadow:0 0 8px 4px var(--shade);border-radius:9px}
+
+#orbit{padding:1px 3px}
+#orbit button{flex-direction:column;gap:2px;padding:0 7px;color:#f0e6da}
+#orbit span{font:400 12px/14px 'Segoe UI',sans-serif}
+#orbit [aria-current]{color:#ffe4bb;background:#ffc58a30}
+#orbit i{position:relative;width:20px;height:20px;flex:none;display:grid;place-items:center}
+#orbit i:before{content:"";width:var(--w,14px);height:var(--w,14px);border-radius:50%;background:radial-gradient(circle at 30% 34%,transparent 34%,#000b 82%),var(--c)}
+#orbit button:hover i:before,#orbit [aria-current] i:before{box-shadow:0 0 0 2px #1a110a,0 0 0 3px #ffdcaf}
+#orbit [data-orbit=sun] i:before{--w:18px;background:radial-gradient(circle,#fff0b0,#ffb534 45%,#e8560c);box-shadow:0 0 8px #ff8a1f}
+#orbit [data-orbit=mercury]{--c:#b59a7a;--w:9px}#orbit [data-orbit=venus]{--c:#e0a044;--w:12px}
+#orbit [data-orbit=earth]{--c:linear-gradient(125deg,#4b8fe0 38%,#4c8a4a 40% 55%,#2f6fc4 57%);--w:13px}#orbit [data-orbit=mars]{--c:#cf5a2c;--w:11px}
+#orbit [data-orbit=jupiter]{--c:linear-gradient(#e9d6b8 18%,#b4623a 20% 32%,#eedcc0 34% 52%,#b4623a 54% 68%,#dcc3a0 70%);--w:18px}
+#orbit [data-orbit=saturn]{--c:#e5b56c;--w:12px}#orbit [data-orbit=uranus]{--c:#8fc9c4;--w:13px}#orbit [data-orbit=neptune]{--c:#3f66e6;--w:13px}
+#orbit [data-orbit=saturn] i:after{content:"";position:absolute;width:22px;height:7px;border:1.5px solid #e8cfa4;border-radius:50%;transform:rotate(-14deg)}
+#orbit [data-orbit=galaxy] i:before{width:21px;height:8px;transform:rotate(-24deg);background:radial-gradient(closest-side,#fff3dd,#b9a6c8 45%,transparent)}
+.clean #orbit{display:none}
+
+#studio{background:linear-gradient(145deg,#1c130df7,#0d0906f2);border:1px solid var(--line);border-radius:16px}
+#studio #tabs{background:#1a120cf7;border-bottom-color:var(--line)}
+#studio #tabs button{height:44px;padding:0 6px;font-size:13px;border-radius:10px;color:#f0e6da}
+#studio #tabs button.active{color:#ffe4bb;background:#ffc58a30}
+#studio #tabs #dismiss{flex:0 0 44px;font-size:22px}
+#studio p{font-size:13px;color:#d8c9b8}
+#studio .line{font-size:14px;color:#fbeedd}#studio .line span,#studio .line output{font-size:13px;color:var(--accent)}
+#studio .line button,#studio select{height:40px;font-size:13px;color:#fbeedd}
+#studio select{padding:0 8px;background:#ffffff0f;border:1px solid var(--line)}
+#studio .actions button,#studio #favorites button{height:44px;font-size:13px;color:#fbeedd;border-color:var(--line);background-color:#ffffff0a;border-radius:12px}
+#studio .actions button.active{background:#ffc58a40}
+#studio .actions .lead{background:linear-gradient(108deg,#ffe4bb,#efb379);color:#281608;font-weight:600}#studio .actions .lead:hover{color:#281608;filter:brightness(1.09)}
+#studio button[data-index],#studio #worldCards button,#studio #fxcards button{border-radius:12px;border-color:var(--line);background-color:#ffffff08}
+#studio #previews button,#studio #palettes button{font-size:12px}
+#worldCards strong,#fxcards strong{font:500 13px 'Segoe UI',sans-serif;letter-spacing:0}#worldCards small{font-size:12px;letter-spacing:0;color:#d0bfae}
+#studio input[type=range]{height:24px}#studio input[type=checkbox]{width:20px;height:20px}
+#message,#recording,#fps{background:#120c08eb;border-color:var(--line);border-radius:12px;font:400 13px 'Segoe UI',sans-serif}
+
+@media(max-width:1190px) and (min-aspect-ratio:1/1){#orbit span{display:none}#orbit button{padding:0;min-width:36px}#orbit{gap:0}}
+@media(max-width:940px) and (min-aspect-ratio:1/1){header small,header strong b{display:none}header strong{font-size:19px;letter-spacing:.12em}header section svg{width:34px}}
+@media(max-width:780px) and (min-aspect-ratio:1/1){header section div{display:none}}
+@media(max-height:570px){#artbar{top:60px}}
+/* Upright: the row gets a line of its own between title and tools. */
+@media(max-aspect-ratio:1/1){
+ header{flex-wrap:wrap}#orbit{order:3;width:100%;justify-content:space-between}#orbit button{flex:1}
+ #artbar{top:calc(3.6vh + 116px)}#studio{top:calc(3.6vh + 172px);max-height:calc(96dvh - 182px)}
+}
+@media(max-width:740px) and (max-aspect-ratio:1/1){#timeline{bottom:calc(3.8vh + 116px)}}
+@media(max-width:600px) and (max-aspect-ratio:1/1){
+ header small,header strong b{display:none}header strong{font-size:17px;letter-spacing:.08em}header section{gap:6px}header section svg{width:26px}
+ #orbit span{display:none}#orbit{gap:0}#orbit button{min-width:0;padding:0}
+ header{top:2vh}#artbar{top:calc(2vh + 108px);left:3.3vw;right:3.3vw;max-width:none;flex-wrap:nowrap;border-radius:13px}
+ #artbar button,#artbar #fxButton,#artbar #worldButton{flex:auto;min-width:36px;padding:0 2px;font-size:12px}#artbar #openArt,#artbar #dream svg{display:none}
+ #studio{top:3dvh;max-height:94dvh}#studio #tabs button{padding:0 4px;font-size:12px}
+ header #quality{width:94px;font-size:12px;padding:0 2px}header #jets{padding:0;min-width:36px}
+}
+@media(max-width:380px){header section svg{display:none}}
+@media(max-width:345px){header #jets{display:none}#artbar button,#artbar #fxButton,#artbar #worldButton{min-width:30px;padding:0}}
+@media(max-width:720px) and (max-height:500px){#speed{width:44px}.view,#tour{padding:0 8px}}
+footer .view,footer #tour{font-size:13px}#timeline #stamp{font-size:12px}
+@media(max-width:720px){footer .view,footer #tour{font-size:12px}}
+@media(max-width:720px) and (min-aspect-ratio:1/1){header{left:2vw;right:2vw;gap:6px}#orbit button{min-width:35px}header #jets{display:none}header #quality{width:96px;font-size:12px;padding:0 2px}}
+@media(max-width:380px) and (max-aspect-ratio:1/1){footer .view,footer #tour{padding:0 6px}}
