@@ -25,7 +25,10 @@ export function navigation({openSystem,closeSystem,menu,startJourney,setProgram,
  $('#rest').onclick=()=>{close();dream()}
  $('#design').onclick=()=>{close();studio()}
  $('#listen').onclick=()=>$('#sound').click()
+ // Phones without full screen for pages get no button that does nothing.
+ $('#screen').hidden=!document.fullscreenEnabled
  $('#screen').onclick=()=>$('#full').click()
+ document.addEventListener('fullscreenchange',()=>$('#screen').setAttribute('aria-pressed',String(!!document.fullscreenElement)))
  $('#detail').onchange=e=>{$('#quality').value=e.target.value;$('#quality').dispatchEvent(new Event('change'))}
  $('#detail').value=$('#quality').value
  $('#quality').addEventListener('change',()=>$('#detail').value=$('#quality').value)

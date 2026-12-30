@@ -41,7 +41,7 @@ Die Startseite zeigt ein Sonnensystem: links die angeschnittene Sonne mit ihren 
 | Neptun | The Void |
 | Milchstraße | Stellar Nursery mit Cosmic Web |
 
-Die Schaltfläche „Sonnensystem“, die Wortmarke oben links und Esc führen aus jeder Szene zurück. Mit den Pfeiltasten und der Eingabetaste lassen sich die Körper auch ohne Maus ansteuern. Ist im System weniger Bewegung eingestellt, entfällt der Anflug. Reiseauswahl, Erkunden, Dream und Studio liegen am Rand der Startseite. In Erkunden lassen sich Szenen und Phänomene kombinieren. Die Option „Passenden Schauplatz wählen“ abschalten, um die Szene beizubehalten. Mit der Maus ziehen, um die Kamera selbst zu führen. Das Scrollrad verändert den Zoom.
+Die Schaltfläche „Sonnensystem“, die Wortmarke oben links und Esc führen aus jeder Szene zurück. Mit den Pfeiltasten und der Eingabetaste lassen sich die Körper auch ohne Maus ansteuern. Auch ihre Namen sind anklickbar. Ist im System weniger Bewegung eingestellt, entfällt der Anflug. Reiseauswahl, Erkunden, Dream und Studio liegen am Rand der Startseite. In Erkunden lassen sich Szenen und Phänomene kombinieren. Die Option „Passenden Schauplatz wählen“ abschalten, um die Szene beizubehalten. Mit der Maus ziehen, um die Kamera selbst zu führen. Das Scrollrad verändert den Zoom.
 
 | Taste | Funktion |
 | --- | --- |
