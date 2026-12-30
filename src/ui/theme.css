@@ -11,18 +11,18 @@ body.landing>:not(canvas):not(#home){display:none!important}
 .landing canvas{cursor:inherit}
 #home:not([hidden]){position:fixed;inset:0;z-index:20;overflow:hidden;touch-action:none;animation:appear .9s ease-out}
 @keyframes appear{from{opacity:0}}
-#home:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:var(--near,1);background:linear-gradient(#02030999,transparent 20%,transparent 72%,#020309cc)}
+#home:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:var(--near,1);background:linear-gradient(#0000004d,transparent 16%,transparent 76%,#050302cc)}
 #home .hero,#home .launch,#home .utilities{position:absolute;opacity:var(--near,1)}
 #home.flying .hero,#home.flying .launch,#home.flying .utilities,#home.flying #bodies{visibility:hidden}
-#home .hero{top:4.4vh;left:3.3vw;pointer-events:none;text-shadow:0 1px 18px #000a}
-#home h1{font:300 clamp(30px,3.3vw,58px)/1.05 'Segoe UI Light','Segoe UI',sans-serif;letter-spacing:.2em;margin:0;color:#fff4e3}
-#home p{margin:8px 0 0 3px;font:400 clamp(9px,.78vw,13px) 'Segoe UI',sans-serif;letter-spacing:.42em;text-transform:uppercase;color:#ecd1b1}
+#home .hero{top:4.4vh;left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 1px 18px #000c}
+#home h1{font:300 clamp(30px,3.3vw,58px)/1.05 'Segoe UI Light','Segoe UI',sans-serif;letter-spacing:.2em;padding-left:.2em;margin:0;color:#fff1dc}
+#home p{margin:8px 0 0;padding-left:.42em;font:400 clamp(9px,.78vw,13px) 'Segoe UI',sans-serif;letter-spacing:.42em;text-transform:uppercase;color:#ecd1b1}
 #home button,#home select{height:42px;border:0;background:transparent;font:400 13px 'Segoe UI',sans-serif;color:#f5e8dc;padding:0 12px;cursor:pointer;letter-spacing:.015em;text-transform:none}
 #home .launch button:hover,#home .utilities button:hover,#home select:hover{background:#ffffff17}
 #home select{appearance:auto}#home option{background:#101218}
 #home .launch{left:3.3vw;bottom:3.6vh;display:flex;gap:8px;align-items:center}
-#home #selectTrip{border:1px solid #fff3;border-radius:12px;width:clamp(150px,15vw,230px);background:#0d0e14a8;backdrop-filter:blur(14px)}
-#homeHole:not([hidden]){display:flex;align-items:center;height:42px;padding-left:13px;font-size:12px;color:#ecd1b1;background:#0d0e14a8;border:1px solid #fff3;border-radius:12px;backdrop-filter:blur(14px)}
+#home #selectTrip{border:1px solid #ffdcaf33;border-radius:12px;width:clamp(150px,15vw,230px);background:#120c08b8;backdrop-filter:blur(14px)}
+#homeHole:not([hidden]){display:flex;align-items:center;height:42px;padding-left:13px;font-size:12px;color:#ecd1b1;background:#120c08b8;border:1px solid #ffdcaf33;border-radius:12px;backdrop-filter:blur(14px)}
 #home #holeLook{height:36px}
 #tripHole[hidden]{display:none}
 #home #begin{padding:0 18px;background:linear-gradient(108deg,#ffe4bb,#efb379);color:#281608;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:12px;white-space:nowrap}
@@ -34,23 +34,22 @@ body.landing>:not(canvas):not(#home){display:none!important}
 #home button:focus-visible,select:focus-visible{outline:2px solid #ffdcaf;outline-offset:3px}
 /* A label at every body. The middle of the button is the middle of the planet. */
 #bodies{all:unset;position:absolute;inset:0;pointer-events:none;opacity:var(--near,1)}
-#home #bodies button{position:absolute;left:0;top:0;width:0;height:0;min-width:0;padding:0;display:block;pointer-events:none;background:none;overflow:visible;outline:0;text-shadow:0 1px 8px #000,0 0 3px #000}
+#home #bodies button{position:absolute;left:0;top:0;width:0;height:0;min-width:0;padding:0;display:block;pointer-events:none;background:none;overflow:visible;outline:0;text-shadow:0 0 4px #000,0 1px 12px #000d,0 0 20px #000a}
 #bodies button:before{content:"";position:absolute;--s:calc(var(--r)*2 + 18px);left:calc(var(--s)/-2);top:calc(var(--s)/-2);width:var(--s);height:var(--s);box-sizing:border-box;border:1px solid #ffdcaf;border-radius:50%;opacity:0;transform:scale(1.12);transition:opacity .25s,transform .25s}
 #bodies button.hot:before{opacity:.75;transform:none}
 #bodies button:focus-visible:before{border-width:2px;opacity:1}
-#bodies b,#bodies span{position:absolute;left:0;transform:translateX(-50%);white-space:nowrap;transition:opacity .25s,color .25s}
-#bodies b{top:calc(var(--r) + 15px);font:500 11px 'Segoe UI',sans-serif;letter-spacing:.13em;color:#efe4d6c9}
-#bodies span{top:calc(var(--r) + 31px);font:400 12px 'Segoe UI',sans-serif;color:#ffd9a8;opacity:0}
+#bodies b,#bodies span{position:absolute;left:var(--in,0px);transform:translateX(-50%);white-space:nowrap;transition:opacity .25s,color .25s}
+#bodies b{top:calc(var(--low) + 15px);font:500 11px 'Segoe UI',sans-serif;letter-spacing:.13em;color:#f3e2cbd6}
+#bodies span{top:calc(var(--low) + 31px);font:400 12px 'Segoe UI',sans-serif;color:#ffd9a8;opacity:0}
 #bodies .hot b{color:#fff}#bodies .hot span{opacity:1}
 #bodies button.hot{z-index:1}
-#bodies [data-body=sun] b,#bodies [data-body=sun] span{left:max(0px,calc(var(--r)*.25))}
-#heading{position:absolute;left:0;right:0;bottom:9vh;text-align:center;pointer-events:none;font:300 clamp(17px,1.7vw,27px) 'Segoe UI Light','Segoe UI',sans-serif;letter-spacing:.07em;color:#fff4e3;text-shadow:0 1px 16px #000;opacity:0;transition:opacity .4s}
+#heading{position:absolute;left:0;right:0;bottom:9vh;text-align:center;pointer-events:none;font:300 clamp(17px,1.7vw,27px) 'Segoe UI Light','Segoe UI',sans-serif;letter-spacing:.07em;color:#fff4e3;text-shadow:0 0 6px #000c,0 1px 18px #000;opacity:0;transition:opacity .4s}
 #home.flying #heading{opacity:1}
 #artbar #toSystem svg{fill:none;stroke:currentColor;stroke-width:1.5}
 @media(max-width:1120px){#artbar #toSystem span{display:none}}
-@media(max-width:1000px){#home .utilities{bottom:auto;top:3.6vh}}
+@media(max-width:1000px){#home .utilities{bottom:auto;top:3.6vh}#home .hero{left:3.3vw;right:auto;text-align:left}#home h1,#home p{padding-left:0}}
 @media(max-aspect-ratio:1/1){
- #home .hero{left:0;right:0;top:9.5vh;text-align:center}#home h1{font-size:clamp(34px,11vw,64px);padding-left:.2em}#home p{font-size:10px}
+ #home .hero{left:0;right:0;top:9.5vh;text-align:center}#home h1{font-size:clamp(34px,11vw,64px);padding-left:.2em}#home p{font-size:10px;padding-left:.42em}
  #home .utilities{left:0;right:0;top:1.2vh;justify-content:center;gap:0}#home .utilities>*{font-size:11px;padding:0 7px}#home .utilities i{padding:0;margin:0 2px}
  #home .launch{left:6vw;right:6vw;bottom:4vh;display:grid;gap:8px;max-width:440px;margin:auto}#home #selectTrip{width:100%}#homeHole:not([hidden]){justify-content:space-between}#home #begin{height:48px}
  #heading{bottom:14vh}

@@ -26,7 +26,7 @@ Die 3D-Route führt von Last Horizon über Rings of Uranus, Rings of Eternity, S
 
 ### Das Sonnensystem als Hauptmenü
 
-Die Startseite zeigt ein Sonnensystem. Ein Klick auf einen Himmelskörper fliegt dorthin und blendet in dessen Szene über. Dasselbe geschieht beim Heranzoomen mit dem Mausrad oder mit zwei Fingern. Am Anfang des Zooms lässt sich noch umkehren.
+Die Startseite zeigt ein Sonnensystem: links die angeschnittene Sonne mit ihren Flammen, davor eine Scheibe aus Staub, auf die die Planeten lange Schatten werfen, im Vordergrund unscharfe Felsbrocken. Ein Klick auf einen Himmelskörper fliegt dorthin und blendet in dessen Szene über. Dasselbe geschieht beim Heranzoomen mit dem Mausrad oder mit zwei Fingern. Am Anfang des Zooms lässt sich noch umkehren.
 
 | Himmelskörper | Szene |
 | --- | --- |

@@ -14,7 +14,8 @@ try{
   window.run=n=>{for(let i=0;i<n;i++)advance(ms+=100)};run(32)})
  const run=n=>page.evaluate(n=>run(n),n),menu=()=>page.evaluate(()=>document.body.classList.contains('landing'))
  const now=()=>page.evaluate(()=>[document.querySelector('#worldNow').textContent,document.querySelector('#fxNow').textContent])
- const spot=key=>page.evaluate(k=>{const m=new DOMMatrix(document.querySelector(`[data-body=${k}]`).style.transform);return [m.e,m.f]},key)
+ // The middle of the sun lies outside the picture.
+ const spot=key=>page.evaluate(k=>{const m=new DOMMatrix(document.querySelector(`[data-body=${k}]`).style.transform);return [Math.max(30,m.e),m.f]},key)
  assert.equal(await menu(),true)
  assert.equal(await page.locator('#bodies button').count(),10)
  await page.screenshot({path:'../system.png'})

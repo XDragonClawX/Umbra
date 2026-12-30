@@ -81,6 +81,10 @@ export function createMenu({spots,visit}){
    spots.forEach((s,i)=>{
     const b=buttons[i],r=s.radius*width
     b.style.transform=`translate(${(s.x*width).toFixed(1)}px,${(s.y*height).toFixed(1)}px)`
+    // Names stay inside the picture where a body is cut by its edge.
+    const edge=s.body.distance?30:54,x=s.x*width
+    b.style.setProperty('--in',(Math.max(edge,Math.min(width-edge,x))-x).toFixed(1)+'px')
+    b.style.setProperty('--low',Math.min(r,height-135-s.y*height).toFixed(1)+'px')
     b.style.setProperty('--r',Math.min(r,width).toFixed(1)+'px')
    })
   }
