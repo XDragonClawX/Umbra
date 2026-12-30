@@ -385,11 +385,30 @@ vec3 haze(vec3 n,vec3 nextN,float u,float nextU,float twist,float drag,float ste
 // 1 while the Sea of Clouds covers the lower part of the picture. Nothing has to be worked out behind it,
 // a dim even tone stands in for the exposure.
 uniform float cloudCover;
+#if defined(FOG_LAYERS)||defined(FOG_ONLY)
+//RESAMPLE
+// Behind the dense dust of the Stellar Nursery only a faint glow of the hole remains. A coarse picture
+// of it is enough there, with fog in longer steps. veiled: 0 no dust, 1 full picture, 2 the coarse one, only where it is needed.
+uniform float veiled;
+uniform sampler2D dustFrame,behindDust;
+bool dense(float reach,float limit){
+ vec2 e=reach/res;vec4 v=vec4(texture2D(dustFrame,st+e).a,texture2D(dustFrame,st-e).a,texture2D(dustFrame,st+vec2(e.x,-e.y)).a,texture2D(dustFrame,st+vec2(-e.x,e.y)).a);
+ if(veiled>1.5)v=-v;
+ return max(max(v.x,v.y),max(v.z,v.w))<limit;
+}
+#endif
 void main(){
+ bool rough=false;
 #ifdef FOG_ONLY
+ rough=veiled>.5&&dense(6.,.09);
  if(cloudCover>.5&&aboveEdge(cloudRay(cloudScreen(st,res)))<-.08){layer0=layer1=layer2=layer3=vec4(0.);return;}
 #else
  if(cloudCover>.5&&aboveEdge(cloudRay(cloudScreen(st,res)))<-.05){gl_FragColor=vec4(.16,.09,.05,1.);return;}
+#ifdef FOG_LAYERS
+ rough=veiled>1.5;
+ if(veiled>1.5&&dense(3.,-.24)){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ if(veiled>.5&&veiled<1.5&&dense(2.,.10)){gl_FragColor=vec4(min(resample(behindDust,st).rgb,26.),1.);return;}
+#endif
 #endif
  vec2 screen=rot((st-.5)*res/min(res.y,res.x*1.12)-vec2(pan,lift),-bank);
  vec2 v=screen/max(length(screen),.000001);
@@ -401,7 +420,7 @@ void main(){
  float w=max(1.3,sqrt(max(.0,-A)));
  // A whole number of steps per half orbit, so every disc crossing of a ray has the
  // same phase within its step.
- float da=PI/(tier==0?19.:(tier==1?30.:47.));
+ float da=PI/(rough||tier==0?19.:(tier==1?30.:47.));
  float stepM=da/w,k=2.*(1.-cos(da))/(w*w);
  // Begin a fraction of a step behind the camera, chosen to put the crossings in
  // mid-step. With a free phase the thin fog layer slips between samples and

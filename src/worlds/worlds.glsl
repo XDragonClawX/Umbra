@@ -304,6 +304,16 @@ vec3 frozen(vec2 p,vec3 bg){
 #endif
 //GIANT
 //CLOUDS
+#if !SCAPE
+#ifdef COARSE
+//DUST
+vec4 dustAt(vec2 p){return dustCloud(p);}
+#else
+//RESAMPLE
+uniform sampler2D dustFrame;
+vec4 dustAt(vec2 p){vec4 v=resample(dustFrame,st);return vec4(v.rgb,min(v.a,1.));}
+#endif
+#endif
 //FRONTIERS
 void main(){
  vec2 p=(st-.5)*res/res.y;
